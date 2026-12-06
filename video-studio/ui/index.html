@@ -66,7 +66,10 @@
               <option value="none">No voice-over</option>
               <option value="am_michael">Voice-over: Michael</option><option value="am_adam">Voice-over: Adam</option>
               <option value="bm_george">Voice-over: George (UK)</option><option value="am_onyx">Voice-over: Onyx</option>
+              <optgroup id="elGroup" label="ElevenLabs (your account)"></optgroup>
             </select>
+            <button id="voicePreview" class="ghost small" title="Listen to a short sample with the selected ElevenLabs voice" hidden>▶ Sample</button>
+            <audio id="voiceAudio" hidden></audio>
             <select id="music">
               <option value="lofi">Music: lo-fi</option><option value="ambient">Music: ambient</option><option value="upbeat">Music: upbeat</option><option value="epic">Music: epic</option><option value="none">No music</option>
             </select>

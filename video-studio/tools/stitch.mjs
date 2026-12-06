@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { speak as speakEL } from './elevenlabs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.resolve(ROOT, '..');
@@ -51,8 +52,12 @@ const lines = [];
 if (useVoice) for (const s of P.scenes) {
   const text = (s.narration || '').trim(); if (!text) continue;
   const f = path.join(work, `vo-${String(s.n).padStart(2, '0')}.mp3`);
-  const r = spawnSync(py, [path.join(tts, 'speak.py'), f, voiceName, '1.0'], { input: text, encoding: 'utf8' });
-  if (r.status !== 0 || !fs.existsSync(f)) { console.warn(`scene ${s.n}: voice failed ${r.stderr?.slice(-300)}`); continue; }
+  if (P.voice?.engine === 'elevenlabs') { // same file name and timing as Kokoro: the scene sync below does not change
+    try { await speakEL(text, voiceName, f); } catch (e) { console.warn(`scene ${s.n}: ElevenLabs voice failed (${e.message})`); continue; }
+  } else {
+    const r = spawnSync(py, [path.join(tts, 'speak.py'), f, voiceName, '1.0'], { input: text, encoding: 'utf8' });
+    if (r.status !== 0 || !fs.existsSync(f)) { console.warn(`scene ${s.n}: voice failed ${r.stderr?.slice(-300)}`); continue; }
+  }
   const d = dur(f), room = s.end - s.start;
   if (d > room + 0.05) console.warn(`scene ${s.n}: narration is ${d.toFixed(1)} s for a ${room.toFixed(1)} s scene (it will run over)`);
   lines.push({ f, at: s.start + 0.15 });

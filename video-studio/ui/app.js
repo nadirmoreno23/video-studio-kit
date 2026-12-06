@@ -149,7 +149,8 @@ $('#projectStyle').onchange = () => {
 function renderProject() {
   $('#empty').hidden = !!P; $('#proj').hidden = !P;
   if (!P) return;
-  $('#title').value = P.title || ''; $('#format').value = P.format || '9:16'; $('#voice').value = P.voice?.on === true ? P.voice.voice : 'none'; $('#music').value = P.music && P.music !== 'auto' ? P.music : 'lofi';
+  $('#title').value = P.title || ''; $('#format').value = P.format || '9:16'; $('#voice').value = P.voice?.on === true ? (P.voice.engine === 'elevenlabs' ? 'el:' + P.voice.voice : P.voice.voice) : 'none';
+  $('#voicePreview').hidden = !$('#voice').value.startsWith('el:'); $('#music').value = P.music && P.music !== 'auto' ? P.music : 'lofi';
   $('#ideaLine').textContent = (P.mode === 'long' ? 'Long-form · ' : '') + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
   $('#newMode').value = P.mode === 'long' ? 'long' : 'short';
   renderCatalog();
@@ -213,7 +214,26 @@ async function save() {
 }
 $('#title').oninput = () => { P.title = $('#title').value; touch(); };
 $('#format').onchange = () => { P.format = $('#format').value; touch(); };
-$('#voice').onchange = () => { const v = $('#voice').value; P.voice = v === 'none' ? { engine: 'kokoro', voice: 'none', on: false } : { engine: 'kokoro', voice: v, on: true }; touch(); };
+$('#voice').onchange = () => {
+  const v = $('#voice').value;
+  P.voice = v === 'none' ? { engine: 'kokoro', voice: 'none', on: false } : v.startsWith('el:') ? { engine: 'elevenlabs', voice: v.slice(3), on: true } : { engine: 'kokoro', voice: v, on: true };
+  $('#voicePreview').hidden = !v.startsWith('el:'); touch();
+};
+// ElevenLabs voices of the account (only names and ids come from the server; the key stays in video-studio/.env)
+async function loadVoices() {
+  const r = await api('/api/voices'), g = $('#elGroup'); g.innerHTML = '';
+  if (r.error) { g.insertAdjacentHTML('beforeend', `<option disabled value="">ElevenLabs: ${esc(r.error)}</option>`); return; }
+  for (const v of r.voices || []) g.insertAdjacentHTML('beforeend', `<option value="el:${esc(v.id)}">${esc(v.name)}</option>`);
+}
+$('#voicePreview').onclick = async () => {
+  const v = $('#voice').value; if (!v.startsWith('el:')) return;
+  const btn = $('#voicePreview'), sample = (P?.scenes || []).map((s) => (s.narration || '').trim()).find(Boolean) || '';
+  btn.disabled = true; btn.textContent = 'Generating…';
+  const r = await api('/api/voice/preview', { method: 'POST', body: JSON.stringify({ voice: v.slice(3), text: sample }) });
+  btn.disabled = false; btn.textContent = '▶ Sample';
+  if (r.error) return alert(r.error);
+  const a = $('#voiceAudio'); a.src = r.url; a.play().catch(() => {});
+};
 $('#music').onchange = () => { P.music = $('#music').value; touch(); };
 $('#addScene').onclick = () => { if (!P) return; const last = P.scenes[P.scenes.length - 1]; const s0 = last ? +last.end : 0; P.scenes.push({ n: P.scenes.length + 1, start: s0, end: +(s0 + 3).toFixed(1), tool: last ? last.tool : '', visual: '', narration: '', onscreen: '', sound: '', notes: '' }); renderScenes(); touch(); };
 $('#build').onclick = async () => {
@@ -241,6 +261,7 @@ setInterval(async () => {
 
 (async () => {
   CAT = await api('/api/catalog');
+  await loadVoices();
   await loadProjects();
   if (slug) { P = await api('/api/project/' + slug); if (P.error) P = null; }
   lastStatus = P?.status;

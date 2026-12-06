@@ -14,6 +14,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED } from './agent.mjs';
+import { listVoices, speak as speakEL } from './tools/elevenlabs.mjs';
 const view = (p) => ({ ...p, estimate: estimate(p) }); // project + approximate build time (never saved)
 const MANUAL = process.env.VS_MANUAL === '1'; // 1 = an interactive Claude session builds (vs.mjs wait)
 
@@ -68,6 +69,17 @@ async function handle(req, res) {
     c.tools = c.tools.filter((t) => t.styles.length);
     for (const t of c.tools) t.longform = !LONG_EXCLUDED.includes(t.id); // the UI hides these in Long-Form
     return json(res, 200, c);
+  }
+  if (p === '/api/voices') { // ElevenLabs voices of the account (id and name only; the key never leaves the server)
+    try { return json(res, 200, { voices: await listVoices() }); } catch (e) { return json(res, 200, { voices: [], error: e.message }); }
+  }
+  if (p === '/api/voice/preview' && req.method === 'POST') { // a short listen before generating the episode
+    const b = await body(req), voice = String(b.voice || '');
+    if (!/^[A-Za-z0-9]{10,40}$/.test(voice)) return json(res, 400, { error: 'pick an ElevenLabs voice first' });
+    const text = String(b.text || 'Hola, esta es una prueba de voz para tu vídeo.').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const dir = path.join(PROJECTS, '_voice-preview'); fs.mkdirSync(dir, { recursive: true });
+    try { await speakEL(text, voice, path.join(dir, `${voice}.mp3`)); } catch (e) { return json(res, 400, { error: e.message }); }
+    return json(res, 200, { url: `/files/_voice-preview/${voice}.mp3?t=${Date.now()}` });
   }
   if (p === '/api/projects') {
     const list = fs.readdirSync(PROJECTS).filter((d) => fs.existsSync(pfile(d))).map((d) => { const x = load(d); return { slug: x.slug, title: x.title, status: x.status, updatedAt: x.updatedAt }; });

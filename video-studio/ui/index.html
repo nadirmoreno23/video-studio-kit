@@ -18,6 +18,7 @@
       <div class="prompt-style">Style for the video: <b id="promptStyle">pick one below</b></div>
       <textarea id="prompt" placeholder="Describe the video you want… e.g. A 30-second story about a cat who learns to fly, in comic style"></textarea>
       <div class="prompt-bar">
+        <select id="newMode" title="Video type"><option value="short">Short-form</option><option value="long">Long-form</option></select>
         <select id="newFormat" title="Format"><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select>
         <button id="writeScript" class="primary small">Write the script</button>
       </div>
@@ -89,10 +90,20 @@
             </table>
           </div>
           <div class="build-bar">
+            <span id="estimate" class="estimate" hidden></span>
             <span id="saveState" class="savestate"></span>
             <button id="stop" class="ghost" hidden>Stop</button>
             <button id="build" class="primary">Validate script & generate video</button>
           </div>
+        </div>
+
+        <div id="clipsBlock" class="card-inner" hidden>
+          <h3>Clips 9:16 · 30–50 s · subtitles</h3>
+          <div class="clips-bar">
+            <button id="extract" class="ghost">Extract clips</button>
+            <span id="clipsState" class="savestate"></span>
+          </div>
+          <ol id="clipList"></ol>
         </div>
 
         <div class="log card-inner">

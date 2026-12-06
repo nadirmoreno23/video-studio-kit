@@ -1,6 +1,7 @@
 // ElevenLabs text-to-speech for Video Studio. The key is read from video-studio/.env (git-ignored) or the environment.
 // It is only ever sent to api.elevenlabs.io and never returned by the server or shown in the UI.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,12 +9,18 @@ const VS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const API = 'https://api.elevenlabs.io/v1';
 const MODEL = 'eleven_multilingual_v2'; // Spanish and English
 
+// order: environment variable, then video-studio/.env, then the key Claude Code already holds for its ElevenLabs connector
 export function apiKey() {
   if (process.env.ELEVENLABS_API_KEY) return process.env.ELEVENLABS_API_KEY.trim();
   const f = path.join(VS, '.env');
-  if (!fs.existsSync(f)) return '';
-  const m = fs.readFileSync(f, 'utf8').match(/^\s*ELEVENLABS_API_KEY\s*=\s*(.*?)\s*$/m);
-  return m ? m[1].replace(/^["']|["']$/g, '') : '';
+  if (fs.existsSync(f)) {
+    const m = fs.readFileSync(f, 'utf8').match(/^\s*ELEVENLABS_API_KEY\s*=\s*(.*?)\s*$/m);
+    if (m && m[1]) return m[1].replace(/^["']|["']$/g, '');
+  }
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8'));
+    return String(cfg.mcpServers?.elevenlabs?.env?.ELEVENLABS_API_KEY || '').trim();
+  } catch { return ''; }
 }
 
 async function call(url, init = {}) {

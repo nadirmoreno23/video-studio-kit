@@ -49,7 +49,7 @@ When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambi
 - Disk C: is nearly full: clean `BUILD/tmp-remotion` after big Remotion renders.
 
 ## Long-Form (project `mode` is `"long"`)
-- A 6–9 minute episode, 16:9 by default, about 90–135 scenes. The build runs in **blocks of 12 scenes**, one Claude session per block, in order. The server gives you the block's scene numbers and the episode **bible** (characters, look, palette, tone): repeat the bible exactly in every block.
+- An episode of the length the user picked (1–20 min, default 8; about 4 s per scene, so about 15 scenes per minute), 16:9 by default. The build runs in **blocks of 12 scenes**, one Claude session per block, in order. The server gives you the block's scene numbers and the episode **bible** (characters, look, palette, tone): repeat the bible exactly in every block.
 - Before the first scene of a block, extract the last frame of the scene before it and look at it, so the look and the story carry on from there.
 - Only the last block stitches and marks the project done. Lemo and story-video are not built in Long-Form.
 - Clips (30–50 s, 9:16, subtitles) are cut afterwards from the finished episode by `tools/clips.mjs`; you do not build them.

@@ -90,7 +90,7 @@ function claude(args, input, { cwd, onEvent }) {
 
 const leanFlags = () => ['--no-session-persistence', '--strict-mcp-config', '--mcp-config', emptyMcp(), '--setting-sources', '', '--disable-slash-commands'];
 
-export async function writeScript(prompt, format = '9:16', style = null, mode = 'short') {
+export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8) {
   const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog.json'), 'utf8'));
   const [tid, sid] = String(style || '').split('/');
   const tool = c.tools.find((t) => t.id === tid), st = tool?.styles.find((s) => s.id === sid);
@@ -100,14 +100,15 @@ export async function writeScript(prompt, format = '9:16', style = null, mode = 
   const styleName = st.name === tool.name ? tool.name : `${st.name} (${tool.name})`;
   const base = (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'video');
   let slug = base, k = 2; while (fs.existsSync(pfile(slug))) slug = `${base}-${k++}`;
-  save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
+  save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, ...(long ? { minutes } : {}), voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
+  const target = Math.round(minutes * 60), nScenes = Math.round(target / 4);
   const system = long
-    ? 'You are a long-form video director. You write 6-to-9-minute explainer episodes told scene by scene, second by second, with a hook at the start and one complete idea at the end, and you pick the best available animation tool for each scene. Return only the JSON requested.'
+    ? 'You are a long-form video director. You write explainer episodes of the length requested, told scene by scene, second by second, with a hook at the start and one complete idea at the end, and you pick the best available animation tool for each scene. Return only the JSON requested.'
     : 'You are a short-form video director. You turn an idea into a script told scene by scene, second by second, and pick the best available animation tool for each scene. Return only the JSON requested.';
   const input = `The user's idea:\n"""${prompt}"""\n\nFormat: ${format}.\n\nThe user chose ONE style for the whole video: ${styleName}, tool id "${style}". About it: ${tool.what}\nEvery scene uses this style and only this style. Design every scene for what this style does well.\n\nWrite the ${long ? 'episode' : 'video'}:
 - title (short), slug (lowercase-with-hyphens), music (lofi/ambient/upbeat/epic/none).
 ${long
-  ? '- scenes: one picture each, 2-6 s, contiguous from 0, total 360-540 s (6 to 9 minutes), about 90-135 scenes. Keep one clear arc: hook, development, one complete idea.\n- bible: one short paragraph that fixes the characters, look, palette and tone, so every later block of scenes can match them.'
+  ? `- scenes: one picture each, 2-6 s, contiguous from 0. The total must be about ${target} s (${minutes} minutes, within 5%), so about ${nScenes} scenes averaging 4 s. Do not pad: every scene must add new information or action; if the idea needs less, shorten the episode instead of stretching scenes. Leave some silent beats (narration "") so the pace breathes. Keep one clear arc: hook, development, one complete idea.\n- bible: one short paragraph that fixes the characters, look, palette and tone, so every later block of scenes can match them.`
   : '- scenes: one picture each, 2-6 s, contiguous from 0, total 20-45 s unless the idea asks for another length.'}
 - visual: exactly what we see (subject, action, framing), concrete enough to animate.
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
@@ -118,7 +119,7 @@ ${long
     try {
       const r = await claude(args, input, { cwd: ROOT });
       const d = r.structured_output || JSON.parse(r.result);
-      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
+      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
     } catch (e) { update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'Script failed: ' + e.message }); }); }
   })();
   return slug;

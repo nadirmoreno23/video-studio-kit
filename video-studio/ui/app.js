@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').
 const modeNow = () => (P ? P.mode || 'short' : $('#newMode').value);
 const allowed = (t) => !(modeNow() === 'long' && t.longform === false);
 // approximate build time, always labelled as not validated by real renders
-const estimateText = (e) => { const f = (m) => (m < 60 ? `${m} min` : `${(m / 60).toFixed(1)} h`); return `Estimated build time ≈ ${f(e.minutes[0])}–${f(e.minutes[1])} (approximate, not validated by real renders)`; };
+const estimateText = (e) => { const f = (m) => (m < 60 ? `${m} min` : `${(m / 60).toFixed(1)} h`); return `Episode ≈ ${(e.seconds / 60).toFixed(1)} min · Estimated build time ≈ ${f(e.minutes[0])}–${f(e.minutes[1])} (approximate, not validated by real renders)`; };
 
 // ---------- catalog (only tools with a working example) ----------
 function renderCatalog() {
@@ -54,7 +54,12 @@ function showVideo(src, loop = true) {
 }
 $('#mute').onclick = () => { const v = $('#player'); v.muted = !v.muted; $('#mute').textContent = v.muted ? '🔇' : '🔊'; };
 $('#filter').oninput = renderCatalog;
+// episode length: Long-Form only; 1–20 minutes, custom value clamped to that range
+const minutesNow = () => Math.min(20, Math.max(1, Math.round(+($('#newMinutes').value === 'custom' ? $('#newMinutesCustom').value : $('#newMinutes').value)) || 8));
+const syncMinutes = () => { const long = modeNow() === 'long'; $('#newMinutes').hidden = !long; $('#newMinutesCustom').hidden = !(long && $('#newMinutes').value === 'custom'); };
+$('#newMinutes').onchange = syncMinutes;
 $('#newMode').onchange = () => {
+  syncMinutes();
   if (modeNow() === 'long') $('#newFormat').value = '16:9'; // YouTube default; clips are cut 9:16 later
   if (selected && !allowed(toolById(selected.tool))) { const t = CAT.tools.find(allowed), st = t.styles.find((s) => s.example) || t.styles[0]; select(t.id, st.id); }
   renderCatalog();
@@ -77,7 +82,7 @@ $('#promptForm').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('#prompt').value.trim(); if (!prompt) { $('#prompt').focus(); return; }
   $('#writeScript').disabled = true;
-  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null }) });
+  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null }) });
   $('#writeScript').disabled = false;
   if (r.error) return alert(r.error);
   $('#prompt').value = '';
@@ -153,6 +158,7 @@ function renderProject() {
   $('#voicePreview').hidden = !$('#voice').value.startsWith('el:'); $('#music').value = P.music && P.music !== 'auto' ? P.music : 'lofi';
   $('#ideaLine').textContent = (P.mode === 'long' ? 'Long-form · ' : '') + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
   $('#newMode').value = P.mode === 'long' ? 'long' : 'short';
+  syncMinutes();
   renderCatalog();
   const ps = $('#projectStyle'), cur = P.style || P.scenes.find((s) => s.tool)?.tool || '';
   ps.innerHTML = toolOptions(cur).replace('— pick —', 'Style: pick one'); ps.value = cur;

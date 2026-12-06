@@ -89,7 +89,8 @@ async function handle(req, res) {
     const b = await body(req); const prompt = String(b.prompt || '').trim();
     if (!prompt) return json(res, 400, { error: 'write a prompt' });
     const mode = b.mode === 'long' ? 'long' : 'short';
-    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    const minutes = Math.min(20, Math.max(1, Math.round(+b.minutes) || 8)); // Long-Form episode length, 1–20 min
+    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes) }); } catch (e) { return json(res, 400, { error: e.message }); }
   }
   const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z]+)?$/);
   if (pm) {

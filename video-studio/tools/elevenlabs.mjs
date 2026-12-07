@@ -37,6 +37,16 @@ export async function listVoices() {
   return (j.voices || []).map((v) => ({ id: v.voice_id, name: v.name, category: v.category || '' })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// one sound effect, generated from a text prompt for a given length (0.5–30 s) → mp3 file
+export async function soundEffect(text, seconds, outFile) {
+  const r = await call(`${API}/sound-generation?output_format=mp3_44100_128`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify({ text, duration_seconds: seconds, prompt_influence: 0.5 }),
+  });
+  fs.writeFileSync(outFile, Buffer.from(await r.arrayBuffer()));
+  return outFile;
+}
+
 // one narration line → mp3 file
 export async function speak(text, voiceId, outFile) {
   const r = await call(`${API}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {

@@ -77,14 +77,54 @@ $('#useInScene').onclick = (e) => {
   setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }), 0);
 };
 
+// ---------- visual references (images for characters, places, style or other) ----------
+let pendingRefs = []; // new video: images sent with the prompt and saved into the project
+const REF_LABEL = { personaje: 'Personaje', escenario: 'Escenario', estilo: 'Estilo visual', otra: 'Otra' };
+const readImage = (file) => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
+async function readRefFiles(files, category) {
+  const out = [];
+  for (const f of files) {
+    if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { alert(`${f.name}: only PNG, JPG or WebP`); continue; }
+    if (f.size > 8 * 1024 * 1024) { alert(`${f.name} is over 8 MB`); continue; }
+    out.push({ name: f.name, category, dataUrl: await readImage(f) });
+  }
+  return out;
+}
+function renderRefs() {
+  if (!P) return;
+  $('#refList').innerHTML = (P.refs || []).map((r) => `<div class="ref"><img src="/files/${esc(P.slug)}/${esc(r.file)}" alt="${esc(r.name)}"><div class="cap"><b title="${esc(r.name)}">${esc(r.name)}</b><span>${esc(REF_LABEL[r.category] || r.category)}</span></div><button data-id="${esc(r.id)}" title="Remove reference">×</button></div>`).join('');
+  $('#refList').querySelectorAll('button').forEach((b) => (b.onclick = async () => {
+    const r = await api(`/api/project/${P.slug}/refdel`, { method: 'POST', body: JSON.stringify({ id: b.dataset.id }) });
+    if (r.error) return alert(r.error);
+    P = r; renderRefs();
+  }));
+}
+$('#refFile').onchange = async (e) => {
+  if (!P) return;
+  const files = await readRefFiles([...e.target.files], $('#refCat').value); e.target.value = '';
+  for (const [i, r] of files.entries()) {
+    $('#refState').textContent = `uploading ${i + 1}/${files.length}…`;
+    const res = await api(`/api/project/${P.slug}/ref`, { method: 'POST', body: JSON.stringify(r) });
+    if (res.error) { alert(res.error); break; }
+    P = res;
+  }
+  $('#refState').textContent = files.length ? 'saved' : '';
+  renderRefs();
+};
+$('#newRefFile').onchange = async (e) => {
+  pendingRefs.push(...await readRefFiles([...e.target.files], $('#newRefCat').value)); e.target.value = '';
+  $('#newRefState').textContent = pendingRefs.length ? `${pendingRefs.length} reference(s) will be saved with the video` : '';
+};
+
 // ---------- prompt → script ----------
 $('#promptForm').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('#prompt').value.trim(); if (!prompt) { $('#prompt').focus(); return; }
   $('#writeScript').disabled = true;
-  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null }) });
+  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
   $('#writeScript').disabled = false;
   if (r.error) return alert(r.error);
+  pendingRefs = []; $('#newRefState').textContent = '';
   $('#prompt').value = '';
   history.replaceState(null, '', '?p=' + r.slug); slug = r.slug;
   P = await api('/api/project/' + slug); await loadProjects(); renderProject();
@@ -163,7 +203,7 @@ function renderProject() {
   const ps = $('#projectStyle'), cur = P.style || P.scenes.find((s) => s.tool)?.tool || '';
   ps.innerHTML = toolOptions(cur).replace('— pick —', 'Style: pick one'); ps.value = cur;
   ps.disabled = ['building', 'writing-script'].includes(P.status);
-  renderScenes(); renderLive();
+  renderScenes(); renderLive(); renderRefs();
 }
 const STATUS = { 'writing-script': 'writing script…', 'script-ready': 'script ready: edit & validate', ready: 'script ready: edit & validate', draft: 'draft', 'build-requested': 'waiting for Claude', building: 'generating video…', done: 'done', error: 'error' };
 function renderLive() {
@@ -258,7 +298,9 @@ setInterval(async () => {
   const fresh = await api('/api/project/' + P.slug); if (fresh.error) return;
   const changedScenes = JSON.stringify(fresh.scenes) !== JSON.stringify(P.scenes) || fresh.status !== lastStatus;
   const becameDone = fresh.final && fresh.final !== P.final;
+  const refsChanged = JSON.stringify(fresh.refs || []) !== JSON.stringify(P.refs || []);
   P = fresh;
+  if (refsChanged) renderRefs();
   if (changedScenes && !document.activeElement?.closest?.('#sceneRows')) { renderProject(); if (lastStatus === 'writing-script') loadProjects(); }
   lastStatus = P.status;
   renderLive();

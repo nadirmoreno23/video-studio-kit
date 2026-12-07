@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED } from './agent.mjs';
+import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef } from './agent.mjs';
 import { listVoices, speak as speakEL } from './tools/elevenlabs.mjs';
 const view = (p) => ({ ...p, estimate: estimate(p) }); // project + approximate build time (never saved)
 const MANUAL = process.env.VS_MANUAL === '1'; // 1 = an interactive Claude session builds (vs.mjs wait)
@@ -90,7 +90,7 @@ async function handle(req, res) {
     if (!prompt) return json(res, 400, { error: 'write a prompt' });
     const mode = b.mode === 'long' ? 'long' : 'short';
     const minutes = Math.min(20, Math.max(1, Math.round(+b.minutes) || 8)); // Long-Form episode length, 1–20 min
-    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : []) }); } catch (e) { return json(res, 400, { error: e.message }); }
   }
   const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z]+)?$/);
   if (pm) {
@@ -124,6 +124,14 @@ async function handle(req, res) {
       const b = await body(req);
       if (b.text) cur.notes.push({ from: 'user', text: String(b.text).slice(0, 4000), at: now(), read: false });
       return json(res, 200, view(save(cur)));
+    }
+    if (action === '/ref' && req.method === 'POST') { // one visual reference: {name, category, dataUrl}, images only, 8 MB max
+      let r; try { r = prepRef(await body(req)); } catch (e) { return json(res, 400, { error: e.message }); }
+      return json(res, 200, view(addRef(slug, r)));
+    }
+    if (action === '/refdel' && req.method === 'POST') { // remove a reference by id; the image file goes too
+      const b = await body(req);
+      try { return json(res, 200, view(deleteRef(slug, String(b.id || '')))); } catch (e) { return json(res, 404, { error: e.message }); }
     }
     if (action === '/clips' && req.method === 'POST') { // Long-Form only, after the episode is finished
       if (cur.mode !== 'long' || !cur.final) return json(res, 400, { error: 'Clips come from a finished Long-Form video' });

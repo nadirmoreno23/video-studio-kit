@@ -10,8 +10,8 @@ import { cutClips } from './tools/clips.mjs';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const BUILD = path.resolve(ROOT, '..');
 const PROJECTS = path.join(ROOT, 'projects');
-const SCRIPT_MODEL = process.env.VS_SCRIPT_MODEL || 'sonnet'; // Short-Form script
-const LONG_MODEL = process.env.VS_LONG_MODEL || 'haiku'; // Long-Form script, scene build (default), clip picks
+const SCRIPT_MODEL = process.env.VS_SCRIPT_MODEL || 'sonnet'; // scripts and scene planning, Short and Long
+const LONG_MODEL = process.env.VS_LONG_MODEL || 'haiku'; // Long-Form video generation (scene build)
 const BUILD_MODEL = process.env.VS_BUILD_MODEL || 'sonnet'; // Short-Form build
 const now = () => new Date().toISOString();
 const pfile = (slug) => path.join(PROJECTS, slug, 'project.json');
@@ -115,7 +115,7 @@ ${long
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
 - tool: always "${style}".`;
-  const args = ['-p', '--model', long ? LONG_MODEL : SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
+  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
   (async () => {
     try {
       const r = await claude(args, input, { cwd: ROOT });
@@ -234,7 +234,7 @@ async function pickClips(p) {
 Give a short title and one line on why it works.`;
   const clip = { type: 'object', additionalProperties: false, required: ['title', 'first_scene', 'last_scene', 'why'], properties: { title: { type: 'string' }, first_scene: { type: 'integer' }, last_scene: { type: 'integer' }, why: { type: 'string' } } };
   const schema = { type: 'object', additionalProperties: false, required: ['clips'], properties: { clips: { type: 'array', items: clip } } };
-  const args = ['-p', '--model', LONG_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(schema), ...leanFlags()];
+  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(schema), ...leanFlags()];
   const r = await claude(args, input, { cwd: ROOT });
   const d = r.structured_output || JSON.parse(r.result);
   const by = new Map(p.scenes.map((s) => [s.n, s]));

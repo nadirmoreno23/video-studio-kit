@@ -17,6 +17,8 @@ const arg = (n, d) => { const i = process.argv.indexOf(n); return i > 0 ? proces
 const dir = path.join(ROOT, 'projects', slug), P = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'));
 const work = path.join(dir, 'stitch'); fs.mkdirSync(work, { recursive: true });
 const SIZE = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080] }[P.format || '9:16'];
+// audio levels relative to the narration (1.0): effects and music sit well under the voice, and the music lower still while it talks
+const LEVEL = { voice: 1, clip: 0.6, sfx: 0.25, musicWithVoice: 0.08, musicAlone: 0.25 };
 const run = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 26 }); if (r.status !== 0) { console.error(r.stderr?.slice(-1500)); throw new Error(`${cmd} failed`); } return r.stdout; };
 const ff = (args) => run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
 const dur = (f) => +run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).trim();
@@ -62,7 +64,7 @@ if (!process.argv.includes('--no-sfx')) for (const s of P.scenes) {
     try { fs.mkdirSync(path.dirname(f), { recursive: true }); await soundEffect(`${text}. Sound effect only: no music, no voice.`, secs, f); }
     catch (e) { console.warn(`scene ${s.n}: sound effect skipped (${e.message})`); continue; }
   }
-  sfx.push({ f, at: s.start + 0.05, len, gain: 0.8 });
+  sfx.push({ f, at: s.start + 0.05, len, gain: LEVEL.sfx });
 }
 
 // 2b. narration: one line per scene at the scene's start. Opt-in: only when the user picked a voice (voice.on === true)
@@ -104,7 +106,7 @@ const addInput = (l, extra = '') => {
   F.push(`[${i}:a]aformat=channel_layouts=stereo,aresample=48000,${extra ? extra + ',' : ''}adelay=${ms}|${ms},volume=${l.gain}[t${i}]`);
   return `[t${i}]`;
 };
-F.push('[0:a]aformat=channel_layouts=stereo,aresample=48000,volume=0.8[clip]'); tracks.push('[clip]');
+F.push(`[0:a]aformat=channel_layouts=stereo,aresample=48000,volume=${LEVEL.clip}[clip]`); tracks.push('[clip]');
 // each effect starts on its action (leading silence removed), is levelled (generated effects come out at very different
 // volumes), then trimmed to its scene and faded out
 for (const l of sfx) tracks.push(addInput(l, `silenceremove=start_periods=1:start_threshold=-40dB,dynaudnorm=f=120:g=7,atrim=0:${l.len},afade=t=out:st=${Math.max(0, l.len - 0.3).toFixed(2)}:d=0.3`));
@@ -113,7 +115,7 @@ const final = path.join(dir, 'final.mp4');
 let musicLabel = null;
 if (music && fs.existsSync(music)) {
   const i = inputs.length / 2; inputs.push('-i', music);
-  const base = voice.length ? 0.2 : 0.5;
+  const base = voice.length ? LEVEL.musicWithVoice : LEVEL.musicAlone;
   F.push(`[${i}:a]aformat=channel_layouts=stereo,aresample=48000,volume=${base},afade=t=in:d=1,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2[mus]`);
   musicLabel = '[mus]';
 }

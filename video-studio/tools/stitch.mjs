@@ -110,10 +110,13 @@ if (preset !== 'none') {
 
 // 3. mix and mux. Filter graph: clip audio, sound effects and narration are delayed to their scene, the narration keys a
 //    compressor that ducks the music, music fades in and out, everything is summed and normalised to -14 LUFS.
-const inputs = ['-i', video]; const F = []; const tracks = [];
+// ffmpeg runs inside the work folder with short names: a long episode has 100+ effects and narration lines, and every
+// absolute path plus the filter text would overflow the Windows command line (32,767 characters)
+const inputs = ['-i', path.basename(video)]; const F = []; const tracks = [];
 const addInput = (l, extra = '') => {
-  const i = inputs.length / 2, ms = Math.round(l.at * 1000);
-  inputs.push('-i', l.f);
+  const i = inputs.length / 2, ms = Math.round(l.at * 1000), name = path.basename(l.f), local = path.join(work, name);
+  if (path.resolve(l.f) !== path.resolve(local)) fs.copyFileSync(l.f, local);
+  inputs.push('-i', name);
   F.push(`[${i}:a]aformat=channel_layouts=stereo,aresample=48000,${extra ? extra + ',' : ''}adelay=${ms}|${ms},volume=${l.gain}[t${i}]`);
   return `[t${i}]`;
 };
@@ -125,16 +128,19 @@ const voiceLabels = voice.map((l) => addInput(l));
 const final = path.join(dir, 'final.mp4');
 let musicLabel = null;
 if (music && fs.existsSync(music)) {
-  const i = inputs.length / 2; inputs.push('-i', music);
+  const i = inputs.length / 2; inputs.push('-i', path.basename(music));
   const base = voice.length ? LEVEL.musicWithVoice : LEVEL.musicAlone;
   F.push(`[${i}:a]aformat=channel_layouts=stereo,aresample=48000,volume=${base},afade=t=in:d=1,afade=t=out:st=${Math.max(0, total - 2).toFixed(2)}:d=2[mus]`);
   musicLabel = '[mus]';
 }
 if (voiceLabels.length) {
-  F.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest[vbus]`, '[vbus]asplit=2[vkey][vout]');
-  // the key is padded with silence: sidechaincompress stops when its key stops, which would cut the music after the last line
-  if (musicLabel) { F.push(`[vkey]apad[vkeyp]`, `${musicLabel}[vkeyp]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[mduck]`); musicLabel = '[mduck]'; }
-  tracks.push('[vout]');
+  F.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:normalize=0:duration=longest[vbus]`);
+  if (musicLabel) {
+    // the narration keys the ducking; the key is padded with silence, because sidechaincompress stops when its key stops
+    F.push('[vbus]asplit=2[vkey][vout]', '[vkey]apad[vkeyp]', `${musicLabel}[vkeyp]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[mduck]`);
+    musicLabel = '[mduck]';
+    tracks.push('[vout]');
+  } else tracks.push('[vbus]');
 }
 if (musicLabel) tracks.push(musicLabel);
 F.push(`${tracks.join('')}amix=inputs=${tracks.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5:LRA=11[a]`);
@@ -144,6 +150,8 @@ const cues = subsOn ? cuesFromBlocks(blocksFromWords(subWords), total) : [];
 const videoArgs = subsOn ? ['-vf', 'ass=subs.ass', '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy'];
 if (subsOn) fs.writeFileSync(path.join(work, 'subs.ass'), assFile(cues, SIZE));
 // run in the work folder so the ASS path needs no escaping on Windows
-const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-filter_complex', F.join(';'), '-map', '0:v', '-map', '[a]', '-t', String(total), ...videoArgs, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final], { cwd: work, encoding: 'utf8', maxBuffer: 1 << 26 });
-if (r.status !== 0) { console.error(r.stderr?.slice(-1500)); throw new Error('ffmpeg failed (final mix)'); }
+// the filter graph goes in a script file: its text alone can exceed the command-line limit on a long episode
+fs.writeFileSync(path.join(work, 'mix.fg'), F.join(';'));
+const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-filter_complex_script', 'mix.fg', '-map', '0:v', '-map', '[a]', '-t', String(total), ...videoArgs, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final], { cwd: work, encoding: 'utf8', maxBuffer: 1 << 26 });
+if (r.error || r.status !== 0) { console.error(r.error?.message || r.stderr?.slice(-1500)); throw new Error('ffmpeg failed (final mix)'); }
 console.log(`final.mp4: ${total.toFixed(2)} s, ${SIZE.join('x')}, ${sfx.length} sound effect(s), ${voice.length} narration line(s), ${cues.length} subtitle(s), music: ${musicLabel ? preset : 'none'}`);

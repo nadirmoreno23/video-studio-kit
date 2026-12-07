@@ -47,6 +47,26 @@ export async function soundEffect(text, seconds, outFile) {
   return outFile;
 }
 
+// one narration line → mp3 file, plus the word timings of that audio ([{ text, start, end }] in seconds from its start).
+// Uses the character alignment of the raw text, so the words are the ones written in the script.
+export async function speakTimed(text, voiceId, outFile) {
+  const r = await call(`${API}/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, model_id: MODEL }),
+  });
+  const j = await r.json();
+  fs.writeFileSync(outFile, Buffer.from(j.audio_base64, 'base64'));
+  const { characters: ch, character_start_times_seconds: st, character_end_times_seconds: en } = j.alignment;
+  const words = []; let cur = null;
+  ch.forEach((c, i) => {
+    if (/\s/.test(c)) { if (cur) words.push(cur); cur = null; return; }
+    if (!cur) cur = { text: '', start: st[i], end: en[i] };
+    cur.text += c; cur.end = en[i];
+  });
+  if (cur) words.push(cur);
+  return words;
+}
+
 // one narration line → mp3 file
 export async function speak(text, voiceId, outFile) {
   const r = await call(`${API}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {

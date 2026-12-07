@@ -17,6 +17,11 @@
     <form id="promptForm" class="prompt card">
       <div class="prompt-style">Style for the video: <b id="promptStyle">pick one below</b></div>
       <textarea id="prompt" placeholder="Describe the video you want… e.g. A 30-second story about a cat who learns to fly, in comic style"></textarea>
+      <div class="prompt-refs">
+        <select id="newRefCat" title="Category of the images you add"><option value="personaje">Personaje</option><option value="escenario">Escenario</option><option value="estilo">Estilo visual</option><option value="otra">Otra</option></select>
+        <label class="ghost small">+ Referencias<input id="newRefFile" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
+        <span id="newRefState" class="muted"></span>
+      </div>
       <div class="prompt-bar">
         <select id="newMode" title="Video type"><option value="short">Short-form</option><option value="long">Long-form</option></select>
         <select id="newMinutes" title="Episode length" hidden><option value="1">1 min</option><option value="3">3 min</option><option value="5">5 min</option><option value="8" selected>8 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="custom">Custom…</option></select>
@@ -81,6 +86,16 @@
         <p id="ideaLine" class="idea-line"></p>
 
         <div id="writing" class="writing" hidden><span class="dot"></span> Claude is writing the script…</div>
+
+        <div id="refs" class="card-inner">
+          <div class="refs-head"><h3>Referencias visuales</h3><span class="muted">Personajes, escenarios, estilo u otras. Claude las abre al generar el vídeo para mantener la coherencia.</span></div>
+          <div class="refs-add">
+            <select id="refCat" title="Category of the images you add"><option value="personaje">Personaje</option><option value="escenario">Escenario</option><option value="estilo">Estilo visual</option><option value="otra">Otra</option></select>
+            <label class="ghost small">+ Subir imágenes<input id="refFile" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
+            <span id="refState" class="savestate"></span>
+          </div>
+          <div id="refList" class="refs-grid"></div>
+        </div>
 
         <div id="scriptBlock">
           <div class="scenes-head">

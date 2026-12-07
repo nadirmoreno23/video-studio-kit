@@ -20,6 +20,38 @@ export const save = (p) => { fs.mkdirSync(path.join(PROJECTS, p.slug), { recursi
 const update = (slug, fn) => { const p = load(slug); fn(p); return save(p); };
 const logTo = (slug, text) => update(slug, (p) => { p.log.push({ at: now(), text }); if (p.log.length > 400) p.log.splice(0, p.log.length - 400); });
 
+// Visual references: images attached to a project, kept in projects/<slug>/refs/ and listed in project.json as "refs".
+export const REF_CATEGORIES = { personaje: 'Character', escenario: 'Location', estilo: 'Visual style', otra: 'Other' };
+const REF_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+// checks one reference before anything is written; throws a readable error
+export function prepRef({ name, category, dataUrl } = {}) {
+  const m = String(dataUrl || '').match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new Error('Only PNG, JPG or WebP images can be attached');
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 8 * 1024 * 1024) throw new Error('An image is over 8 MB');
+  return { name: String(name || 'referencia').slice(0, 80), category: REF_CATEGORIES[category] ? category : 'otra', ext: REF_EXT[m[1]], buf };
+}
+// stores a prepared reference in the project and lists it in project.json
+export function addRef(slug, r) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const file = `refs/${id}.${r.ext}`;
+  fs.mkdirSync(path.join(PROJECTS, slug, 'refs'), { recursive: true });
+  fs.writeFileSync(path.join(PROJECTS, slug, file), r.buf);
+  const p = load(slug); p.refs = [...(p.refs || []), { id, name: r.name, category: r.category, file }];
+  return save(p);
+}
+export function deleteRef(slug, id) {
+  const p = load(slug), r = (p.refs || []).find((x) => x.id === id);
+  if (!r) throw new Error('no such reference');
+  fs.rmSync(path.join(PROJECTS, slug, r.file), { force: true });
+  p.refs = p.refs.filter((x) => x.id !== id); return save(p);
+}
+// prompt text: which images exist and where; Claude opens them with its Read tool
+export function refsText(slug) {
+  const refs = load(slug).refs || []; if (!refs.length) return '';
+  return `\n\nVisual references the user attached (${refs.length} image${refs.length > 1 ? 's' : ''}). Open each one with the Read tool before designing, and keep the same characters, locations and style as these images in every scene:\n` + refs.map((r) => `- ${REF_CATEGORIES[r.category]}: "${r.name}" → ${path.join(PROJECTS, slug, r.file)}`).join('\n');
+}
+
 const running = new Map(); // slug -> child process
 export const isRunning = (slug) => running.has(slug);
 
@@ -91,7 +123,8 @@ function claude(args, input, { cwd, onEvent }) {
 
 const leanFlags = () => ['--no-session-persistence', '--strict-mcp-config', '--mcp-config', emptyMcp(), '--setting-sources', '', '--disable-slash-commands'];
 
-export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8) {
+export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8, refs = []) {
+  const prepared = refs.map(prepRef); // validated before the project exists
   const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog.json'), 'utf8'));
   const [tid, sid] = String(style || '').split('/');
   const tool = c.tools.find((t) => t.id === tid), st = tool?.styles.find((s) => s.id === sid);
@@ -102,6 +135,7 @@ export async function writeScript(prompt, format = '9:16', style = null, mode = 
   const base = (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'video');
   let slug = base, k = 2; while (fs.existsSync(pfile(slug))) slug = `${base}-${k++}`;
   save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, ...(long ? { minutes } : {}), voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
+  prepared.forEach((r) => addRef(slug, r));
   const target = Math.round(minutes * 60), nScenes = Math.round(target / 4);
   const system = long
     ? 'You are a long-form video director. You write explainer episodes of the length requested, told scene by scene, second by second, with a hook at the start and one complete idea at the end, and you pick the best available animation tool for each scene. Return only the JSON requested.'
@@ -114,8 +148,10 @@ ${long
 - visual: exactly what we see (subject, action, framing), concrete enough to animate.
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
-- tool: always "${style}".`;
-  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
+- tool: always "${style}".${refsText(slug)}`;
+  // with references Claude may open the images (Read tool); without them it works text-only, as before
+  const refTools = prepared.length ? ['--tools', 'Read', '--allowedTools', 'Read', '--add-dir', path.join(PROJECTS, slug)] : ['--tools', ''];
+  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', ...refTools, '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
   (async () => {
     try {
       const r = await claude(args, input, { cwd: ROOT });
@@ -132,7 +168,7 @@ export function buildProject(slug) {
   update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { delete s.clip; s.status = 'pending'; }); p.log.push({ at: now(), text: `Claude Code (${BUILD_MODEL}) started building the video` }); });
   const skill = path.join(BUILD, '.claude', 'skills', 'video-studio', 'SKILL.md');
   const input = `Build the Video Studio project "${slug}". The user already validated its script: the scenes in ${pfile(slug)} are the contract (tool, timing, visual, narration, on-screen text, sound, notes).
-Read ${skill} first (sections 4 "Build", "Tool notes" and "Rules") and ${path.join(ROOT, 'catalog.json')}, then build every scene, register each clip with node "${path.join(ROOT, 'vs.mjs')}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4, stitch with node "${path.join(ROOT, 'tools', 'stitch.mjs')}" ${slug}, check the result, and finish with node "${path.join(ROOT, 'vs.mjs')}" done ${slug} final.mp4. Report short progress lines with vs.mjs progress as you go. Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.`;
+Read ${skill} first (sections 4 "Build", "Tool notes" and "Rules") and ${path.join(ROOT, 'catalog.json')}, then build every scene, register each clip with node "${path.join(ROOT, 'vs.mjs')}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4, stitch with node "${path.join(ROOT, 'tools', 'stitch.mjs')}" ${slug}, check the result, and finish with node "${path.join(ROOT, 'vs.mjs')}" done ${slug} final.mp4. Report short progress lines with vs.mjs progress as you go. Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.${refsText(slug)}`;
   const args = ['-p', '--model', BUILD_MODEL, '--output-format', 'stream-json', '--verbose', '--tools', 'Bash,Read,Write,Edit,Glob,Grep', '--allowedTools', 'Bash,Read,Write,Edit,Glob,Grep', '--add-dir', BUILD, ...leanFlags()];
   let lastLog = 0;
   claude(args, input, {
@@ -197,7 +233,7 @@ async function buildLong(slug) {
       const prevNote = prev ? `scene ${prev.n} came just before it: ${prev.visual}. Extract its last frame (ffmpeg -sseof -0.1 -i clips/scene-${String(prev.n).padStart(2, '0')}.mp4 -frames:v 1 last.png) and look at it, so this block starts where that one ends.` : 'this is the first block.';
       const input = `Build the Video Studio LONG-FORM project "${slug}", block ${k + 1} of ${blocks.length}: scenes ${first} to ${last} only. The user already validated the script: the scenes in ${pfile(slug)} are the contract (tool, timing, visual, narration, on-screen text, sound, notes).
 Episode bible, keep it identical in every block (characters, look and palette, tone): ${p.bible || 'none was given: infer it from the scene descriptions and keep it consistent'}
-Continuity: ${prevNote}
+Continuity: ${prevNote}${refsText(slug)}
 Read ${skill} first (sections 4 "Build", "Tool notes", "Rules" and "Long-Form"). Register each clip with node "${vs}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4. ${isLast ? `When every scene has a clip, stitch with node "${stitch}" ${slug}, check the result, and finish with node "${vs}" done ${slug} final.mp4.` : 'Do not stitch or mark the project done: later blocks follow.'} Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.`;
       logTo(slug, `Block ${k + 1}/${blocks.length}: scenes ${first}–${last}`);
       const r = await claude(args, input, { cwd: BUILD, onEvent });

@@ -3,15 +3,16 @@
 //   buildProject(slug)         → Claude renders every scene with its tool and stitches final.mp4, logging into the project
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cutClips } from './tools/clips.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const BUILD = path.resolve(ROOT, '..');
 const PROJECTS = path.join(ROOT, 'projects');
-const SCRIPT_MODEL = process.env.VS_SCRIPT_MODEL || 'sonnet';
-const BUILD_MODEL = process.env.VS_BUILD_MODEL || 'opus';
+const SCRIPT_MODEL = process.env.VS_SCRIPT_MODEL || 'sonnet'; // Short-Form script
+const LONG_MODEL = process.env.VS_LONG_MODEL || 'haiku'; // Long-Form script, scene build (default), clip picks
+const BUILD_MODEL = process.env.VS_BUILD_MODEL || 'sonnet'; // Short-Form build
 const now = () => new Date().toISOString();
 const pfile = (slug) => path.join(PROJECTS, slug, 'project.json');
 export const load = (slug) => JSON.parse(fs.readFileSync(pfile(slug), 'utf8'));
@@ -114,7 +115,7 @@ ${long
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
 - tool: always "${style}".`;
-  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
+  const args = ['-p', '--model', long ? LONG_MODEL : SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
   (async () => {
     try {
       const r = await claude(args, input, { cwd: ROOT });
@@ -157,15 +158,25 @@ Read ${skill} first (sections 4 "Build", "Tool notes" and "Rules") and ${path.jo
 // Long-Form: the same scenes built in blocks of LONG_BLOCK, one Claude session per block, in order.
 // Each block repeats the episode bible and looks at the last frame of the scene before it, so the look and story carry on.
 const cancelled = new Set();
+// a clip counts as finished only if ffprobe can read a video stream from it
+function validClip(slug, s) {
+  if (!s.clip) return false;
+  const f = path.join(PROJECTS, slug, s.clip); if (!fs.existsSync(f) || fs.statSync(f).size < 1000) return false;
+  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' });
+  return r.status === 0 && /^video/.test(r.stdout.trim()); // ffprobe prints "video," with csv output
+}
 async function buildLong(slug) {
   if (running.has(slug)) return;
   cancelled.delete(slug);
-  update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { delete s.clip; s.status = 'pending'; }); p.log.push({ at: now(), text: `Claude Code (${BUILD_MODEL}) started the Long-Form build` }); });
+  // keep scenes whose clip is a readable video; only the rest is (re)built. Model: the project's buildModel, else LONG_MODEL.
+  const model = load(slug).buildModel || LONG_MODEL;
+  update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { if (!validClip(slug, s)) { delete s.clip; s.status = 'pending'; } }); p.log.push({ at: now(), text: `Claude Code (${model}) started the Long-Form build` }); });
   const skill = path.join(BUILD, '.claude', 'skills', 'video-studio', 'SKILL.md');
   const vs = path.join(ROOT, 'vs.mjs'), stitch = path.join(ROOT, 'tools', 'stitch.mjs');
-  const args = ['-p', '--model', BUILD_MODEL, '--output-format', 'stream-json', '--verbose', '--tools', 'Bash,Read,Write,Edit,Glob,Grep', '--allowedTools', 'Bash,Read,Write,Edit,Glob,Grep', '--add-dir', BUILD, ...leanFlags()];
-  const scenes = load(slug).scenes;
-  const blocks = []; for (let i = 0; i < scenes.length; i += LONG_BLOCK) blocks.push(scenes.slice(i, i + LONG_BLOCK));
+  const args = ['-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--tools', 'Bash,Read,Write,Edit,Glob,Grep', '--allowedTools', 'Bash,Read,Write,Edit,Glob,Grep', '--add-dir', BUILD, ...leanFlags()];
+  const pending = load(slug).scenes.filter((s) => !s.clip);
+  const blocks = []; for (let i = 0; i < pending.length; i += LONG_BLOCK) blocks.push(pending.slice(i, i + LONG_BLOCK));
+  if (!blocks.length) { update(slug, (x) => { x.status = 'script-ready'; x.log.push({ at: now(), text: 'Nothing to build: every scene already has a valid clip' }); }); return; }
   let lastLog = 0;
   const onEvent = (ev) => {
     if (ev.type === '_spawned') { running.set(slug, ev.child); return; }
@@ -189,7 +200,9 @@ Episode bible, keep it identical in every block (characters, look and palette, t
 Continuity: ${prevNote}
 Read ${skill} first (sections 4 "Build", "Tool notes", "Rules" and "Long-Form"). Register each clip with node "${vs}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4. ${isLast ? `When every scene has a clip, stitch with node "${stitch}" ${slug}, check the result, and finish with node "${vs}" done ${slug} final.mp4.` : 'Do not stitch or mark the project done: later blocks follow.'} Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.`;
       logTo(slug, `Block ${k + 1}/${blocks.length}: scenes ${first}–${last}`);
-      await claude(args, input, { cwd: BUILD, onEvent });
+      const r = await claude(args, input, { cwd: BUILD, onEvent });
+      const u = r.usage || {};
+      logTo(slug, `Block ${k + 1} tokens: input ${u.input_tokens || 0}, output ${u.output_tokens || 0}, cache read ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}; cost $${(r.total_cost_usd || 0).toFixed(4)}; model ${model}`);
       running.delete(slug);
     }
     const p = load(slug);
@@ -221,7 +234,7 @@ async function pickClips(p) {
 Give a short title and one line on why it works.`;
   const clip = { type: 'object', additionalProperties: false, required: ['title', 'first_scene', 'last_scene', 'why'], properties: { title: { type: 'string' }, first_scene: { type: 'integer' }, last_scene: { type: 'integer' }, why: { type: 'string' } } };
   const schema = { type: 'object', additionalProperties: false, required: ['clips'], properties: { clips: { type: 'array', items: clip } } };
-  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(schema), ...leanFlags()];
+  const args = ['-p', '--model', LONG_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(schema), ...leanFlags()];
   const r = await claude(args, input, { cwd: ROOT });
   const d = r.structured_output || JSON.parse(r.result);
   const by = new Map(p.scenes.map((s) => [s.n, s]));

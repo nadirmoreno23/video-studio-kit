@@ -8,7 +8,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { speak as speakEL, soundEffect } from './elevenlabs.mjs';
+import { speakTimed, soundEffect } from './elevenlabs.mjs';
+import { blocksFromWords, cuesFromBlocks, assFile } from './subtitles.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.resolve(ROOT, '..');
@@ -73,19 +74,29 @@ const useVoice = !process.argv.includes('--no-voice') && P.voice?.on === true &&
 const tts = path.join(BUILD, 'studio', 'tts');
 const py = path.join(tts, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const voice = [];
+const subWords = []; // word timings on the final timeline, from ElevenLabs only (Kokoro gives none)
+const elevenVoice = P.voice?.engine === 'elevenlabs';
 if (useVoice) for (const s of P.scenes) {
   const text = (s.narration || '').trim(); if (!text) continue;
   const f = path.join(work, `vo-${String(s.n).padStart(2, '0')}.mp3`);
-  if (P.voice?.engine === 'elevenlabs') { // same file name and timing as Kokoro: the scene sync below does not change
-    try { await speakEL(text, voiceName, f); } catch (e) { console.warn(`scene ${s.n}: ElevenLabs voice failed (${e.message})`); continue; }
+  let words = null;
+  if (elevenVoice) { // same file name and timing as Kokoro: the scene sync below does not change
+    // the audio and its word timings are kept beside it; a rebuild reuses them while the text and voice are unchanged
+    const meta = `${f}.json`, cached = fs.existsSync(f) && fs.existsSync(meta) ? JSON.parse(fs.readFileSync(meta, 'utf8')) : null;
+    if (cached?.text === text && cached?.voice === voiceName) words = cached.words;
+    else try { words = await speakTimed(text, voiceName, f); fs.writeFileSync(meta, JSON.stringify({ text, voice: voiceName, words })); }
+    catch (e) { console.warn(`scene ${s.n}: ElevenLabs voice failed (${e.message})`); continue; }
   } else {
     const r = spawnSync(py, [path.join(tts, 'speak.py'), f, voiceName, '1.0'], { input: text, encoding: 'utf8' });
     if (r.status !== 0 || !fs.existsSync(f)) { console.warn(`scene ${s.n}: voice failed ${r.stderr?.slice(-300)}`); continue; }
   }
   const d = dur(f), room = s.end - s.start;
   if (d > room + 0.05) console.warn(`scene ${s.n}: narration is ${d.toFixed(1)} s for a ${room.toFixed(1)} s scene (it will run over)`);
-  voice.push({ f, at: s.start + 0.15, gain: 1 });
+  const at = s.start + 0.15;
+  voice.push({ f, at, gain: 1 });
+  for (const w of words || []) subWords.push({ text: w.text, start: at + w.start, end: at + w.end });
 }
+if (useVoice && !elevenVoice) console.warn('subtitles skipped: they need the ElevenLabs voice (word timings)');
 
 // 2c. music from tvhead's free generator (optional), one continuous bed for the whole video
 let music = null; const preset = arg('--music', P.music && P.music !== 'auto' ? P.music : 'lofi');
@@ -127,5 +138,12 @@ if (voiceLabels.length) {
 }
 if (musicLabel) tracks.push(musicLabel);
 F.push(`${tracks.join('')}amix=inputs=${tracks.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5:LRA=11[a]`);
-ff([...inputs, '-filter_complex', F.join(';'), '-map', '0:v', '-map', '[a]', '-t', String(total), '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final]);
-console.log(`final.mp4: ${total.toFixed(2)} s, ${SIZE.join('x')}, ${sfx.length} sound effect(s), ${voice.length} narration line(s), music: ${musicLabel ? preset : 'none'}`);
+// 4. subtitles: a separate caption layer (ASS) burned over the picture in the final encode. The picture is re-encoded only then.
+const subsOn = subWords.length > 0 && !process.argv.includes('--no-subs');
+const cues = subsOn ? cuesFromBlocks(blocksFromWords(subWords), total) : [];
+const videoArgs = subsOn ? ['-vf', 'ass=subs.ass', '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy'];
+if (subsOn) fs.writeFileSync(path.join(work, 'subs.ass'), assFile(cues, SIZE));
+// run in the work folder so the ASS path needs no escaping on Windows
+const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...inputs, '-filter_complex', F.join(';'), '-map', '0:v', '-map', '[a]', '-t', String(total), ...videoArgs, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', final], { cwd: work, encoding: 'utf8', maxBuffer: 1 << 26 });
+if (r.status !== 0) { console.error(r.stderr?.slice(-1500)); throw new Error('ffmpeg failed (final mix)'); }
+console.log(`final.mp4: ${total.toFixed(2)} s, ${SIZE.join('x')}, ${sfx.length} sound effect(s), ${voice.length} narration line(s), ${cues.length} subtitle(s), music: ${musicLabel ? preset : 'none'}`);

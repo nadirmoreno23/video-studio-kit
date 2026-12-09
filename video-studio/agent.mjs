@@ -79,10 +79,11 @@ const SCENE_SCHEMA = {
 
 // Long-Form: the same scenes plus a short "bible" (characters, look, tone) that every build block repeats for continuity.
 const LONG_SCHEMA = { ...SCENE_SCHEMA, properties: { ...SCENE_SCHEMA.properties, bible: { type: 'string' } } };
-// Short-form: the same bible, and every scene also states its camera (framing, move, how it cuts in).
+// Short-form: the same bible, every scene states its camera (framing, move, how it cuts in), and the script
+// explains in one sentence why it runs as long as it does. The length is never a setting: the model decides it.
 const SHORT_SCHEMA = (() => {
   const s = JSON.parse(JSON.stringify(SCENE_SCHEMA)), item = s.properties.scenes.items;
-  s.required.push('bible'); s.properties.bible = { type: 'string' };
+  s.required.push('bible', 'length_reason'); s.properties.bible = { type: 'string' }; s.properties.length_reason = { type: 'string' };
   item.required.push('camera'); item.properties.camera = { type: 'string' };
   return s;
 })();
@@ -90,15 +91,9 @@ const SHORT_SCHEMA = (() => {
 export const LONG_EXCLUDED = ['lemo', 'story-video'];
 const LONG_BLOCK = 12; // scenes per Claude session in a Long-Form or Short-Form build
 
-// Short-form durations: two presets, or a custom number of seconds. The default is 60–70 s.
-export const SHORT_DURATIONS = { '20-30': { label: '20–30 s', target: 25 }, '60-70': { label: '60–70 s', target: 65 } };
-export const SHORT_CUSTOM = { min: 10, max: 180 };
-export function shortTarget(duration = '60-70', seconds) {
-  if (duration === 'custom') return Math.min(SHORT_CUSTOM.max, Math.max(SHORT_CUSTOM.min, Math.round(+seconds) || 30));
-  return (SHORT_DURATIONS[duration] || SHORT_DURATIONS['60-70']).target;
-}
-// a scene in a Short lasts 2–4 s, so the picture changes often; the count follows from the target length
-const shortSceneCount = (target) => Math.max(3, Math.round(target / 3));
+// Short-form length is decided per idea by the script writer (no presets, no user setting).
+// The only hard limit is the platform's: a Short must stay under 3 minutes.
+export const SHORT_MAX_SECONDS = 180;
 
 // Visual craft per style, added to the script and build prompts. Only styles with real craft notes get one.
 const LEGO_CRAFT = `LEGO 3D craft (this is a plastic-brick world, keep it literal):
@@ -110,7 +105,10 @@ const LEGO_CRAFT = `LEGO 3D craft (this is a plastic-brick world, keep it litera
 const STYLE_CRAFT = { 'animation-styles/brick': LEGO_CRAFT };
 
 // The short-form director brief: the system prompt for Shorts. Long-Form keeps its own prompt.
-const SHORT_DIRECTOR = `You are a short-form director for vertical social video (Shorts, Reels, TikTok). You write scripts that hold attention second by second, and you pick the best available animation tool for each scene. Follow these rules:
+const SHORT_DIRECTOR = `You are a short-form director for vertical social video (YouTube Shorts, TikTok, Reels). Your goal is audience growth: retention, rewatches, shares and new followers. You write scripts that hold attention second by second, and you pick the best available animation tool for each scene. Follow these rules:
+- Length: you decide it, from the idea. Stop the moment the premise has paid off; never pad. Most ideas land in 15 to 45 seconds. Go longer (up to 90 seconds) only when the idea needs more escalation to keep people watching. Never over 180 seconds.
+- Retention: the first 2 seconds must make someone stop scrolling. The premise must fit in one sentence someone would repeat to a friend. Every 4 seconds or so, the viewer gets a new reason to stay.
+- Loops: when it fits, the last picture flows back into the first, so the video plays again without a seam. Rewatches count for growth.
 - Hook: the first scene, in the first 1 to 2 seconds, shows something visually odd or striking about the premise. No title cards, no "hi, today we…", no setup talk before the picture moves.
 - Visual change: a new picture every 2 to 4 seconds. Each scene adds a new action, reaction, place, angle or scale. A static shot never lasts more than 4 seconds.
 - Physical action and reactions: characters act with their bodies and react with visible faces and gestures. Escalate: every beat raises the stakes or the absurdity one step, and the last third is bigger than the opening.
@@ -138,15 +136,15 @@ export function scriptWarnings(p) {
     if (Math.abs((+s.start || 0) - at) > 0.05) out.push(`${id} starts at ${s.start} s, but the previous scene ends at ${at.toFixed(1)} s.`);
     at = +s.end || 0;
     if (!(len > 0)) out.push(`${id} has no length.`);
-    // Shorts made with a chosen length follow the cinematic rules; older projects only get the generic checks
-    if (short && p.target && len > 4.5) out.push(`${id} lasts ${len.toFixed(1)} s: a Short picture should change within 4 s.`);
+    // Shorts written with the current director brief (they carry a bible) get the cinematic checks; older projects only the generic ones
+    if (short && p.bible !== undefined && len > 4.5) out.push(`${id} lasts ${len.toFixed(1)} s: a Short picture should change within 4 s.`);
     const words = String(s.narration || '').trim().split(/\s+/).filter(Boolean).length;
     if (len > 0 && words / len > 2.6) out.push(`${id} has ${words} words in ${len.toFixed(1)} s: too fast to hear.`);
     if (s.tool && !tools.has(String(s.tool))) out.push(`${id} uses an unknown tool "${s.tool}".`);
     if (!s.visual) out.push(`${id} has no picture described.`);
-    if (short && p.target && !s.camera) out.push(`${id} has no camera direction.`);
+    if (short && p.bible !== undefined && !s.camera) out.push(`${id} has no camera direction.`);
   }
-  if (short && p.target && at && Math.abs(at - p.target) / p.target > 0.1) out.push(`The script runs ${at.toFixed(1)} s; the chosen length is about ${p.target} s.`);
+  if (short && p.bible !== undefined && at > SHORT_MAX_SECONDS) out.push(`The Short runs ${at.toFixed(0)} s; the platform limit is ${SHORT_MAX_SECONDS} s.`);
   return out;
 }
 // APPROXIMATE render minutes per 5 s of video, [min, max], read from the catalog `speed` text. Not validated by real renders.
@@ -191,8 +189,8 @@ function claude(args, input, { cwd, onEvent }) {
 
 const leanFlags = () => ['--no-session-persistence', '--strict-mcp-config', '--mcp-config', emptyMcp(), '--setting-sources', '', '--disable-slash-commands'];
 
-// short = { duration: '20-30' | '60-70' | 'custom', seconds } for Short-form; minutes is used for Long-Form only
-export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8, refs = [], short = {}) {
+// minutes is the Long-Form episode length; Short-form length is decided by the script writer, never set by the user
+export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8, refs = []) {
   const prepared = refs.map(prepRef); // validated before the project exists
   const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog.json'), 'utf8'));
   const [tid, sid] = String(style || '').split('/');
@@ -203,11 +201,9 @@ export async function writeScript(prompt, format = '9:16', style = null, mode = 
   const styleName = st.name === tool.name ? tool.name : `${st.name} (${tool.name})`;
   const base = (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'video');
   let slug = base, k = 2; while (fs.existsSync(pfile(slug))) slug = `${base}-${k++}`;
-  const shortLen = long ? 0 : shortTarget(short.duration, short.seconds);
-  save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, ...(long ? { minutes } : { duration: short.duration || '60-70', target: shortLen }), voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
+  save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, ...(long ? { minutes } : {}), voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
   prepared.forEach((r) => addRef(slug, r));
-  const target = shortLen || Math.round(minutes * 60);
-  const nScenes = long ? Math.round(target / 4) : shortSceneCount(target);
+  const target = Math.round(minutes * 60), nScenes = Math.round(target / 4); // Long-Form only
   const craft = STYLE_CRAFT[`${tid}/${sid}`] ? `\n\nStyle craft:\n${STYLE_CRAFT[`${tid}/${sid}`]}` : '';
   const system = long
     ? 'You are a long-form video director. You write explainer episodes of the length requested, told scene by scene, second by second, with a hook at the start and one complete idea at the end, and you pick the best available animation tool for each scene. Return only the JSON requested.'
@@ -216,7 +212,8 @@ export async function writeScript(prompt, format = '9:16', style = null, mode = 
 - title (short), slug (lowercase-with-hyphens), music (lofi/ambient/upbeat/epic/none).
 ${long
   ? `- scenes: one picture each, 2-6 s, contiguous from 0. The total must be about ${target} s (${minutes} minutes, within 5%), so about ${nScenes} scenes averaging 4 s. Do not pad: every scene must add new information or action; if the idea needs less, shorten the episode instead of stretching scenes. Leave some silent beats (narration "") so the pace breathes. Keep one clear arc: hook, development, one complete idea.\n- bible: one short paragraph that fixes the characters, look, palette and tone, so every later block of scenes can match them.`
-  : `- scenes: about ${nScenes} pictures, each 2 to 4 s, contiguous from 0. The total must be about ${target} s (within 5%). Change the picture often: a new action, reaction, place, angle or scale in every scene. Open with a hook in the first scene.
+  : `- scenes: one picture each, 2 to 4 s, contiguous from 0. You decide how long this Short is, from the idea (see the length rules in your brief). Change the picture often: a new action, reaction, place, angle or scale in every scene. Open with a hook in the first scene.
+- length_reason: one sentence on why this length fits the idea and its pacing.
 - bible: one paragraph that fixes everything every scene is built from: the characters (look, proportions, colours, signature props), the places, the light and palette, and the tone. Every later scene repeats it, so be concrete.
 - camera (in every scene): framing and camera move, and how it cuts in from the scene before (e.g. "medium shot, slow push in; hard cut from the wide").
 - Finish on an unexpected visual beat that pays off something earlier.`}
@@ -231,7 +228,7 @@ ${long
     try {
       const r = await claude(args, input, { cwd: ROOT });
       const d = r.structured_output || JSON.parse(r.result);
-      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (about ${target} s asked). Edit anything, then validate to generate the video.` }); });
+      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.lengthReason = d.length_reason || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; const secs = Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0)); p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${secs} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes, ${secs} s. ${p.lengthReason} Edit anything, then validate to generate the video.` }); });
     } catch (e) { update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'Script failed: ' + e.message }); }); }
   })();
   return slug;

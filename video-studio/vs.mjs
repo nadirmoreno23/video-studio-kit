@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef, sceneSig, scriptWarnings, SHORT_CUSTOM } from './agent.mjs';
+import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef, sceneSig, scriptWarnings } from './agent.mjs';
 import { listVoices, speak as speakEL } from './tools/elevenlabs.mjs';
 const view = (p) => ({ ...p, estimate: estimate(p), warnings: scriptWarnings(p) }); // project + approximate build time + script checks (never saved)
 const MANUAL = process.env.VS_MANUAL === '1'; // 1 = an interactive Claude session builds (vs.mjs wait)
@@ -90,10 +90,7 @@ async function handle(req, res) {
     if (!prompt) return json(res, 400, { error: 'write a prompt' });
     const mode = b.mode === 'long' ? 'long' : 'short';
     const minutes = Math.min(20, Math.max(1, Math.round(+b.minutes) || 8)); // Long-Form episode length, 1–20 min
-    // Short-Form length: 20–30 s, 60–70 s (default) or custom seconds (10–180)
-    const duration = ['20-30', '60-70', 'custom'].includes(b.duration) ? b.duration : '60-70';
-    const seconds = Math.min(SHORT_CUSTOM.max, Math.max(SHORT_CUSTOM.min, Math.round(+b.seconds) || 30));
-    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : [], { duration, seconds }) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : []) }); } catch (e) { return json(res, 400, { error: e.message }); }
   }
   const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z]+)?$/);
   if (pm) {

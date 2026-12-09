@@ -13,7 +13,7 @@ Everything is free and local: Claude (this session) writes and builds, the repos
 - Read `$VS/catalog.json` once: every tool, its styles, status, speed and how to build with it (`build`), plus the example clip.
 
 ## 2. Idea → script → scenes (don't ask questions first)
-From the user's idea, decide: title, format (default 9:16), length (the studio sets it: Short 20–30 s, 60–70 s by default, or custom 10–180 s; when no length is set, about 60 s), and write the **scenes** and the **visual bible**:
+From the user's idea, decide: title, format (default 9:16), length (for a Short, you decide it from the idea: the shortest length that delivers the premise and its payoff, usually 15–45 s, never over 180 s; the studio has no length setting), and write the **scenes** and the **visual bible**:
 - **Short:** a new picture every 2–4 s, a hook in the first scene, physical action and reactions that escalate, an unexpected visual ending, adult sarcastic humour when it fits, any topic (not only science). The full director brief is `SHORT_DIRECTOR` in `video-studio/agent.mjs`; it applies when the studio writes the script.
 - **bible** (Short and Long): one paragraph that fixes the characters (look, proportions, colours, signature props), the places, the light and palette, and the tone. Every scene is built from it. Keep it identical in every scene and every block.
 - One scene = one picture. Fields: `n`, `start`, `end` (seconds, contiguous from 0), `tool` (`<toolId>/<styleId>` from the catalog), `visual` (what we see, concrete), `camera` (Short: framing, camera move, and how the scene cuts in), `narration` (≤ 2.4 words per second of the scene), `onscreen` (text burned in), `sound`, `notes` (empty: for the user). Long-Form scenes are 2–6 s; Short scenes 2–4 s.
@@ -53,7 +53,7 @@ When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambi
 - Disk C: is nearly full: clean `BUILD/tmp-remotion` after big Remotion renders.
 
 ## Short-Form (project `mode` is `"short"`)
-- A Short of the length the user picked (20–30 s, 60–70 s standard, or custom seconds), 9:16. Scenes of 2–4 s, so a 65 s Short has about 22 scenes. The build uses the same **blocks of 12 scenes** as Long-Form, so a 60–70 s Short is two Claude sessions and the second one starts from the last frame of the first.
+- A Short, 9:16, whose length the script writer chose from the idea (`lengthReason` in the project says why). Scenes of 2–4 s. Builds use the same **blocks of 12 scenes** as Long-Form: a Short over 12 scenes is built in several Claude sessions, and each one starts from the last frame of the one before.
 - `warnings` in the project (shown in the studio) list timing, pace, unknown tools and missing camera directions. Fix them in the scene table before building.
 
 ## Long-Form (project `mode` is `"long"`)

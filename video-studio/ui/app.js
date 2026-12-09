@@ -56,15 +56,8 @@ $('#mute').onclick = () => { const v = $('#player'); v.muted = !v.muted; $('#mut
 $('#filter').oninput = renderCatalog;
 // episode length: Long-Form only; 1–20 minutes, custom value clamped to that range
 const minutesNow = () => Math.min(20, Math.max(1, Math.round(+($('#newMinutes').value === 'custom' ? $('#newMinutesCustom').value : $('#newMinutes').value)) || 8));
-const syncMinutes = () => {
-  const long = modeNow() === 'long';
-  $('#newMinutes').hidden = !long; $('#newMinutesCustom').hidden = !(long && $('#newMinutes').value === 'custom');
-  // Short-form length: 20–30 s, 60–70 s (standard) or custom seconds (10–180)
-  $('#newDuration').hidden = long; $('#newSeconds').hidden = long || $('#newDuration').value !== 'custom';
-};
+const syncMinutes = () => { const long = modeNow() === 'long'; $('#newMinutes').hidden = !long; $('#newMinutesCustom').hidden = !(long && $('#newMinutes').value === 'custom'); };
 $('#newMinutes').onchange = syncMinutes;
-$('#newDuration').onchange = syncMinutes;
-const secondsNow = () => Math.min(180, Math.max(10, Math.round(+$('#newSeconds').value) || 30));
 $('#newMode').onchange = () => {
   syncMinutes();
   if (modeNow() === 'long') $('#newFormat').value = '16:9'; // YouTube default; clips are cut 9:16 later
@@ -128,7 +121,7 @@ $('#promptForm').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('#prompt').value.trim(); if (!prompt) { $('#prompt').focus(); return; }
   $('#writeScript').disabled = true;
-  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), duration: $('#newDuration').value, seconds: secondsNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
+  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
   $('#writeScript').disabled = false;
   if (r.error) return alert(r.error);
   pendingRefs = []; $('#newRefState').textContent = '';
@@ -211,7 +204,9 @@ function renderProject() {
   if (!P) return;
   $('#title').value = P.title || ''; $('#format').value = P.format || '9:16'; $('#voice').value = P.voice?.on === true ? (P.voice.engine === 'elevenlabs' ? 'el:' + P.voice.voice : P.voice.voice) : 'none';
   $('#voicePreview').hidden = !$('#voice').value.startsWith('el:'); $('#music').value = P.music && P.music !== 'auto' ? P.music : 'lofi';
-  $('#ideaLine').textContent = (P.mode === 'long' ? 'Long-form · ' : 'Short-form · ' + (P.target ? `about ${P.target} s · ` : '')) + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
+  const secs = Math.round(Math.max(0, ...P.scenes.map((s) => +s.end || 0)));
+  const length = P.mode === 'long' ? 'Long-form · ' : `Short-form${secs ? ` · ${secs} s` : ''}${P.lengthReason ? ` (${P.lengthReason})` : ''} · `;
+  $('#ideaLine').textContent = length + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
   if (document.activeElement?.id !== 'bible') $('#bible').value = P.bible || '';
   renderWarnings();
   $('#newMode').value = P.mode === 'long' ? 'long' : 'short';

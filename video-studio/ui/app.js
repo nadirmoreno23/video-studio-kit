@@ -5,17 +5,10 @@ let CAT = null, P = null, slug = new URLSearchParams(location.search).get('p'), 
 
 const toolById = (id) => CAT.tools.find((t) => t.id === id);
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-// Long-Form hides the tools it does not build yet (longform: false from the server); Short-form shows all
-const modeNow = () => (P ? P.mode || 'short' : $('#newMode').value);
-const allowed = (t) => !(modeNow() === 'long' && t.longform === false);
-// approximate build time, always labelled as not validated by real renders
-const estimateText = (e) => { const f = (m) => (m < 60 ? `${m} min` : `${(m / 60).toFixed(1)} h`); return `Episode ≈ ${(e.seconds / 60).toFixed(1)} min · Estimated build time ≈ ${f(e.minutes[0])}–${f(e.minutes[1])} (approximate, not validated by real renders)`; };
-
 // ---------- catalog (only tools with a working example) ----------
 function renderCatalog() {
   const f = $('#filter').value.trim().toLowerCase(), nav = $('#catalog'); nav.innerHTML = '';
   for (const t of CAT.tools) {
-    if (!allowed(t)) continue;
     const styles = t.styles.filter((s) => !f || (t.name + ' ' + s.name).toLowerCase().includes(f));
     if (!styles.length) continue;
     const el = document.createElement('div'); el.className = 'tool';
@@ -54,16 +47,6 @@ function showVideo(src, loop = true) {
 }
 $('#mute').onclick = () => { const v = $('#player'); v.muted = !v.muted; $('#mute').textContent = v.muted ? '🔇' : '🔊'; };
 $('#filter').oninput = renderCatalog;
-// episode length: Long-Form only; 1–20 minutes, custom value clamped to that range
-const minutesNow = () => Math.min(20, Math.max(1, Math.round(+($('#newMinutes').value === 'custom' ? $('#newMinutesCustom').value : $('#newMinutes').value)) || 8));
-const syncMinutes = () => { const long = modeNow() === 'long'; $('#newMinutes').hidden = !long; $('#newMinutesCustom').hidden = !(long && $('#newMinutes').value === 'custom'); };
-$('#newMinutes').onchange = syncMinutes;
-$('#newMode').onchange = () => {
-  syncMinutes();
-  if (modeNow() === 'long') $('#newFormat').value = '16:9'; // YouTube default; clips are cut 9:16 later
-  if (selected && !allowed(toolById(selected.tool))) { const t = CAT.tools.find(allowed), st = t.styles.find((s) => s.example) || t.styles[0]; select(t.id, st.id); }
-  renderCatalog();
-};
 $('#useInScene').onclick = (e) => {
   if (!P || !selected) return;
   e.stopPropagation();
@@ -121,7 +104,7 @@ $('#promptForm').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('#prompt').value.trim(); if (!prompt) { $('#prompt').focus(); return; }
   $('#writeScript').disabled = true;
-  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
+  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
   $('#writeScript').disabled = false;
   if (r.error) return alert(r.error);
   pendingRefs = []; $('#newRefState').textContent = '';
@@ -150,7 +133,7 @@ async function loadProjects() {
 function toolOptions(cur) {
   let html = '<option value="">— pick —</option>', found = false;
   for (const t of CAT.tools) {
-    const st = t.styles; if (!st.length || !allowed(t)) continue;
+    const st = t.styles; if (!st.length) continue;
     html += `<optgroup label="${esc(t.name)}">` + st.map((s) => { const v = `${t.id}/${s.id}`; if (v === cur) found = true; return `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(s.name)}</option>`; }).join('') + '</optgroup>';
   }
   if (cur && !found) html += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
@@ -205,12 +188,10 @@ function renderProject() {
   $('#title').value = P.title || ''; $('#format').value = P.format || '9:16'; $('#voice').value = P.voice?.on === true ? (P.voice.engine === 'elevenlabs' ? 'el:' + P.voice.voice : P.voice.voice) : 'none';
   $('#voicePreview').hidden = !$('#voice').value.startsWith('el:'); $('#music').value = P.music && P.music !== 'auto' ? P.music : 'lofi';
   const secs = Math.round(Math.max(0, ...P.scenes.map((s) => +s.end || 0)));
-  const length = P.mode === 'long' ? 'Long-form · ' : `Short-form${secs ? ` · ${secs} s` : ''}${P.lengthReason ? ` (${P.lengthReason})` : ''} · `;
+  const length = `Short-form${secs ? ` · ${secs} s` : ''}${P.lengthReason ? ` (${P.lengthReason})` : ''} · `;
   $('#ideaLine').textContent = length + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
   if (document.activeElement?.id !== 'bible') $('#bible').value = P.bible || '';
   renderWarnings();
-  $('#newMode').value = P.mode === 'long' ? 'long' : 'short';
-  syncMinutes();
   renderCatalog();
   const ps = $('#projectStyle'), cur = P.style || P.scenes.find((s) => s.tool)?.tool || '';
   ps.innerHTML = toolOptions(cur).replace('— pick —', 'Style: pick one'); ps.value = cur;
@@ -230,18 +211,7 @@ function renderLive() {
   $('#log').innerHTML = (P.log || []).slice(-80).map((l) => `<li><time>${new Date(l.at).toLocaleTimeString()}</time>${esc(l.text)}</li>`).join('');
   $('#log').parentElement.scrollTop = 1e6;
   $('#showFinal').hidden = !P.final;
-  const long = P.mode === 'long';
-  $('#estimate').hidden = !(long && P.estimate); if (!$('#estimate').hidden) $('#estimate').textContent = estimateText(P.estimate);
-  $('#clipsBlock').hidden = !(long && (P.final || (P.clips || []).length));
-  $('#extract').disabled = !!P.clipping;
-  $('#clipsState').textContent = P.clipping ? 'choosing and cutting clips…' : '';
-  $('#clipList').innerHTML = (P.clips || []).map((c, i) => `<li><a href="/files/${esc(P.slug)}/${esc(c.file)}" target="_blank">${i + 1}. ${esc(c.title)}</a> <span class="muted">${c.start}–${c.end} s · ${esc(c.why)}</span></li>`).join('');
 }
-$('#extract').onclick = async () => {
-  const r = await api(`/api/project/${P.slug}/clips`, { method: 'POST', body: '{}' });
-  if (r.error) return alert(r.error);
-  P = r; renderLive();
-};
 // ---------- the finished video: its own window, closes only with "Close" ----------
 function openFinal(autoplay = true) {
   if (!P || !P.final) return;
@@ -295,8 +265,7 @@ $('#voicePreview').onclick = async () => {
 $('#music').onchange = () => { P.music = $('#music').value; touch(); };
 $('#addScene').onclick = () => { if (!P) return; const last = P.scenes[P.scenes.length - 1]; const s0 = last ? +last.end : 0; P.scenes.push({ n: P.scenes.length + 1, start: s0, end: +(s0 + 3).toFixed(1), tool: last ? last.tool : '', visual: '', narration: '', onscreen: '', sound: '', notes: '' }); renderScenes(); touch(); };
 $('#build').onclick = async () => {
-  const est = P.mode === 'long' && P.estimate ? '\n\n' + estimateText(P.estimate) : '';
-  if (!confirm('Generate the video from this script? Claude Code will render every scene (this can take a while).' + est)) return;
+  if (!confirm('Generate the video from this script? Claude Code will render every scene (this can take a while).')) return;
   if (dirty) await save();
   try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch {}
   P = await api(`/api/project/${P.slug}/build`, { method: 'POST', body: '{}' }); renderScenes(); renderLive();

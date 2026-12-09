@@ -15,8 +15,8 @@ Everything is free and local: Claude (this session) writes and builds, the repos
 ## 2. Idea → script → scenes (don't ask questions first)
 From the user's idea, decide: title, format (default 9:16), length (for a Short, you decide it from the idea: the shortest length that delivers the premise and its payoff, usually 15–45 s, never over 180 s; the studio has no length setting), and write the **scenes** and the **visual bible**:
 - **Short:** a new picture every 2–4 s, a hook in the first scene, physical action and reactions that escalate, an unexpected visual ending, adult sarcastic humour when it fits, any topic (not only science). The full director brief is `SHORT_DIRECTOR` in `video-studio/agent.mjs`; it applies when the studio writes the script.
-- **bible** (Short and Long): one paragraph that fixes the characters (look, proportions, colours, signature props), the places, the light and palette, and the tone. Every scene is built from it. Keep it identical in every scene and every block.
-- One scene = one picture. Fields: `n`, `start`, `end` (seconds, contiguous from 0), `tool` (`<toolId>/<styleId>` from the catalog), `visual` (what we see, concrete), `camera` (Short: framing, camera move, and how the scene cuts in), `narration` (≤ 2.4 words per second of the scene), `onscreen` (text burned in), `sound`, `notes` (empty: for the user). Long-Form scenes are 2–6 s; Short scenes 2–4 s.
+- **bible**: one paragraph that fixes the characters (look, proportions, colours, signature props), the places, the light and palette, and the tone. Every scene is built from it. Keep it identical in every scene and every block.
+- One scene = one picture. Fields: `n`, `start`, `end` (seconds, contiguous from 0), `tool` (`<toolId>/<styleId>` from the catalog), `visual` (what we see, concrete), `camera` (Short: framing, camera move, and how the scene cuts in), `narration` (≤ 2.4 words per second of the scene), `onscreen` (text burned in), `sound`, `notes` (empty: for the user). Scenes are 2–4 s.
 - **Pick the tool per scene by what the picture needs** and keep one look unless the user wants a style change per beat (animation-styles is built for switching). Favour fast tools (tvhead, animation-styles 2D, HyperFrames, Remotion, kinetic) and warn in a note when a scene uses a slow one (Blender clay ≈ 6 min per second of video, lemo ≈ 30–60 min per film).
 - Only tools in groups `makers` and `demo-only`; never `paid` ones.
 Write it to a temp JSON `{ "title", "idea", "format", "voice": {"engine":"kokoro","voice":"none","on":false}, "music": "lofi", "scenes": [...] }`, then `node "$VS/vs.mjs" new <slug> <file>`.
@@ -53,14 +53,8 @@ When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambi
 - Disk C: is nearly full: clean `BUILD/tmp-remotion` after big Remotion renders.
 
 ## Short-Form (project `mode` is `"short"`)
-- A Short, 9:16, whose length the script writer chose from the idea (`lengthReason` in the project says why). Scenes of 2–4 s. Builds use the same **blocks of 12 scenes** as Long-Form: a Short over 12 scenes is built in several Claude sessions, and each one starts from the last frame of the one before.
+- A Short, 9:16, whose length the script writer chose from the idea (`lengthReason` in the project says why). Scenes of 2–4 s. Builds use **blocks of 12 scenes**: a Short over 12 scenes is built in several Claude sessions, and each one starts from the last frame of the one before.
 - `warnings` in the project (shown in the studio) list timing, pace, unknown tools and missing camera directions. Fix them in the scene table before building.
-
-## Long-Form (project `mode` is `"long"`)
-- An episode of the length the user picked (1–20 min, default 8; about 4 s per scene, so about 15 scenes per minute), 16:9 by default. The build runs in **blocks of 12 scenes**, one Claude session per block, in order. The server gives you the block's scene numbers and the **bible** (characters, look, palette, tone): repeat the bible exactly in every block.
-- Before the first scene of a block, extract the last frame of the scene before it and look at it, so the look and the story carry on from there.
-- Only the last block stitches and marks the project done. Lemo and story-video are not built in Long-Form.
-- Clips (30–50 s, 9:16, subtitles) are cut afterwards from the finished episode by `tools/clips.mjs`; you do not build them.
 
 ## Rules
 - The user's scene table is the contract: build what it says; if something can't be done with the chosen tool, say so in a note and use the closest tool rather than silently changing the story.

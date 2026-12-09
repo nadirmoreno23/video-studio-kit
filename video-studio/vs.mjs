@@ -13,9 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef, sceneSig, scriptWarnings } from './agent.mjs';
+import { writeScript, buildProject, stopBuild, prepRef, addRef, deleteRef, sceneSig, scriptWarnings } from './agent.mjs';
 import { listVoices, speak as speakEL } from './tools/elevenlabs.mjs';
-const view = (p) => ({ ...p, estimate: estimate(p), warnings: scriptWarnings(p) }); // project + approximate build time + script checks (never saved)
+const view = (p) => ({ ...p, warnings: scriptWarnings(p) }); // project + script checks (never saved)
 const MANUAL = process.env.VS_MANUAL === '1'; // 1 = an interactive Claude session builds (vs.mjs wait)
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -67,7 +67,6 @@ async function handle(req, res) {
     // lemo lists all 66 styles (a missing clip shows "preview rendering"); other tools only show styles with a clip
     for (const t of c.tools) t.styles = t.styles.map((s) => ({ ...s, example: s.example && fs.existsSync(path.join(ROOT, s.example)) ? s.example : null })).filter((s) => s.example || t.id === 'lemo');
     c.tools = c.tools.filter((t) => t.styles.length);
-    for (const t of c.tools) t.longform = !LONG_EXCLUDED.includes(t.id); // the UI hides these in Long-Form
     return json(res, 200, c);
   }
   if (p === '/api/voices') { // ElevenLabs voices of the account (id and name only; the key never leaves the server)
@@ -88,9 +87,7 @@ async function handle(req, res) {
   if (p === '/api/script' && req.method === 'POST') {
     const b = await body(req); const prompt = String(b.prompt || '').trim();
     if (!prompt) return json(res, 400, { error: 'write a prompt' });
-    const mode = b.mode === 'long' ? 'long' : 'short';
-    const minutes = Math.min(20, Math.max(1, Math.round(+b.minutes) || 8)); // Long-Form episode length, 1–20 min
-    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : []) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    try { return json(res, 200, { slug: await writeScript(prompt, b.format || '9:16', b.style, Array.isArray(b.refs) ? b.refs : []) }); } catch (e) { return json(res, 400, { error: e.message }); }
   }
   const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z]+)?$/);
   if (pm) {
@@ -132,11 +129,6 @@ async function handle(req, res) {
     if (action === '/refdel' && req.method === 'POST') { // remove a reference by id; the image file goes too
       const b = await body(req);
       try { return json(res, 200, view(deleteRef(slug, String(b.id || '')))); } catch (e) { return json(res, 404, { error: e.message }); }
-    }
-    if (action === '/clips' && req.method === 'POST') { // Long-Form only, after the episode is finished
-      if (cur.mode !== 'long' || !cur.final) return json(res, 400, { error: 'Clips come from a finished Long-Form video' });
-      if (!cur.clipping) makeClips(slug); // runs in the background; the UI follows its log and clips
-      return json(res, 200, view(load(slug)));
     }
   }
   json(res, 404, { error: 'not found' });

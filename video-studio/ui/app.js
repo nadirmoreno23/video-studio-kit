@@ -56,8 +56,15 @@ $('#mute').onclick = () => { const v = $('#player'); v.muted = !v.muted; $('#mut
 $('#filter').oninput = renderCatalog;
 // episode length: Long-Form only; 1–20 minutes, custom value clamped to that range
 const minutesNow = () => Math.min(20, Math.max(1, Math.round(+($('#newMinutes').value === 'custom' ? $('#newMinutesCustom').value : $('#newMinutes').value)) || 8));
-const syncMinutes = () => { const long = modeNow() === 'long'; $('#newMinutes').hidden = !long; $('#newMinutesCustom').hidden = !(long && $('#newMinutes').value === 'custom'); };
+const syncMinutes = () => {
+  const long = modeNow() === 'long';
+  $('#newMinutes').hidden = !long; $('#newMinutesCustom').hidden = !(long && $('#newMinutes').value === 'custom');
+  // Short-form length: 20–30 s, 60–70 s (standard) or custom seconds (10–180)
+  $('#newDuration').hidden = long; $('#newSeconds').hidden = long || $('#newDuration').value !== 'custom';
+};
 $('#newMinutes').onchange = syncMinutes;
+$('#newDuration').onchange = syncMinutes;
+const secondsNow = () => Math.min(180, Math.max(10, Math.round(+$('#newSeconds').value) || 30));
 $('#newMode').onchange = () => {
   syncMinutes();
   if (modeNow() === 'long') $('#newFormat').value = '16:9'; // YouTube default; clips are cut 9:16 later
@@ -121,7 +128,7 @@ $('#promptForm').onsubmit = async (e) => {
   e.preventDefault();
   const prompt = $('#prompt').value.trim(); if (!prompt) { $('#prompt').focus(); return; }
   $('#writeScript').disabled = true;
-  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
+  const r = await api('/api/script', { method: 'POST', body: JSON.stringify({ prompt, mode: $('#newMode').value, minutes: minutesNow(), duration: $('#newDuration').value, seconds: secondsNow(), format: $('#newFormat').value, style: selected ? `${selected.tool}/${selected.style}` : null, refs: pendingRefs }) });
   $('#writeScript').disabled = false;
   if (r.error) return alert(r.error);
   pendingRefs = []; $('#newRefState').textContent = '';
@@ -165,6 +172,7 @@ function renderScenes() {
       <td class="time"><input type="number" step="0.1" min="0" data-k="start" value="${s.start}">–<input type="number" step="0.1" min="0" data-k="end" value="${s.end}"></td>
       <td class="toolc"><select data-k="tool">${toolOptions(s.tool)}</select>${s.clip ? `<span class="clip" data-clip="${esc(s.clip)}">▶ rendered clip</span>` : ''}</td>
       <td><textarea data-k="visual">${esc(s.visual)}</textarea></td>
+      <td><textarea data-k="camera" placeholder="framing, move, cut in…">${esc(s.camera)}</textarea></td>
       <td><textarea data-k="narration">${esc(s.narration)}</textarea></td>
       <td><textarea data-k="onscreen">${esc(s.onscreen)}</textarea></td>
       <td><textarea data-k="sound">${esc(s.sound)}</textarea></td>
@@ -179,6 +187,13 @@ function renderScenes() {
   });
   updateTotal();
 }
+// script checks from the server (timing, pace, tools, camera); they never block a build
+function renderWarnings() {
+  const w = P?.warnings || [];
+  $('#warnings').hidden = !w.length;
+  $('#warnings').innerHTML = w.map((x) => `<li>${esc(x)}</li>`).join('');
+}
+$('#bible').oninput = () => { if (!P) return; P.bible = $('#bible').value; $('#bibleState').textContent = 'saving…'; touch(); };
 function updateTotal() {
   const end = Math.max(0, ...P.scenes.map((s) => +s.end || 0));
   const words = P.scenes.map((s) => s.narration || '').join(' ').split(/\s+/).filter(Boolean).length;
@@ -196,7 +211,9 @@ function renderProject() {
   if (!P) return;
   $('#title').value = P.title || ''; $('#format').value = P.format || '9:16'; $('#voice').value = P.voice?.on === true ? (P.voice.engine === 'elevenlabs' ? 'el:' + P.voice.voice : P.voice.voice) : 'none';
   $('#voicePreview').hidden = !$('#voice').value.startsWith('el:'); $('#music').value = P.music && P.music !== 'auto' ? P.music : 'lofi';
-  $('#ideaLine').textContent = (P.mode === 'long' ? 'Long-form · ' : '') + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
+  $('#ideaLine').textContent = (P.mode === 'long' ? 'Long-form · ' : 'Short-form · ' + (P.target ? `about ${P.target} s · ` : '')) + (P.styleName ? 'Style: ' + P.styleName + ' · ' : '') + (P.idea ? 'Prompt: ' + P.idea : '');
+  if (document.activeElement?.id !== 'bible') $('#bible').value = P.bible || '';
+  renderWarnings();
   $('#newMode').value = P.mode === 'long' ? 'long' : 'short';
   syncMinutes();
   renderCatalog();
@@ -255,8 +272,8 @@ function touch() { dirty = true; $('#saveState').textContent = 'saving…'; clea
 async function save() {
   if (!P) return;
   clearTimeout(saveTimer);
-  P = await api('/api/project/' + P.slug, { method: 'PUT', body: JSON.stringify({ title: P.title, format: P.format, voice: P.voice, music: P.music, scenes: P.scenes, style: P.style, styleName: P.styleName }) });
-  dirty = false; $('#saveState').textContent = 'saved'; renderLive();
+  P = await api('/api/project/' + P.slug, { method: 'PUT', body: JSON.stringify({ title: P.title, format: P.format, voice: P.voice, music: P.music, scenes: P.scenes, style: P.style, styleName: P.styleName, bible: P.bible }) });
+  dirty = false; $('#saveState').textContent = 'saved'; $('#bibleState').textContent = ''; renderWarnings(); renderLive();
 }
 $('#title').oninput = () => { P.title = $('#title').value; touch(); };
 $('#format').onchange = () => { P.format = $('#format').value; touch(); };

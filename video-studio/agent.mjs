@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import crypto from 'node:crypto';
 import { cutClips } from './tools/clips.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -78,9 +79,76 @@ const SCENE_SCHEMA = {
 
 // Long-Form: the same scenes plus a short "bible" (characters, look, tone) that every build block repeats for continuity.
 const LONG_SCHEMA = { ...SCENE_SCHEMA, properties: { ...SCENE_SCHEMA.properties, bible: { type: 'string' } } };
+// Short-form: the same bible, and every scene also states its camera (framing, move, how it cuts in).
+const SHORT_SCHEMA = (() => {
+  const s = JSON.parse(JSON.stringify(SCENE_SCHEMA)), item = s.properties.scenes.items;
+  s.required.push('bible'); s.properties.bible = { type: 'string' };
+  item.required.push('camera'); item.properties.camera = { type: 'string' };
+  return s;
+})();
 // Not built automatically in Long-Form yet: lemo builds a whole film per style, story-video is a manual paste.
 export const LONG_EXCLUDED = ['lemo', 'story-video'];
-const LONG_BLOCK = 12; // scenes per Claude session in a Long-Form build
+const LONG_BLOCK = 12; // scenes per Claude session in a Long-Form or Short-Form build
+
+// Short-form durations: two presets, or a custom number of seconds. The default is 60–70 s.
+export const SHORT_DURATIONS = { '20-30': { label: '20–30 s', target: 25 }, '60-70': { label: '60–70 s', target: 65 } };
+export const SHORT_CUSTOM = { min: 10, max: 180 };
+export function shortTarget(duration = '60-70', seconds) {
+  if (duration === 'custom') return Math.min(SHORT_CUSTOM.max, Math.max(SHORT_CUSTOM.min, Math.round(+seconds) || 30));
+  return (SHORT_DURATIONS[duration] || SHORT_DURATIONS['60-70']).target;
+}
+// a scene in a Short lasts 2–4 s, so the picture changes often; the count follows from the target length
+const shortSceneCount = (target) => Math.max(3, Math.round(target / 3));
+
+// Visual craft per style, added to the script and build prompts. Only styles with real craft notes get one.
+const LEGO_CRAFT = `LEGO 3D craft (this is a plastic-brick world, keep it literal):
+- Everything is built from bricks with visible studs, on real brick grids (2x4, 2x2, 1x2, plates, tiles). Rows are staggered, never perfectly aligned.
+- The characters are minifigures: a yellow cylinder head, a torso and two arms in one colour, two legs in another, hands as yellow round pieces. Describe each minifigure's colours and props once in the bible and keep them identical in every scene.
+- One warm sun from the upper left with soft shadows, and a cool fill. Plastic has a satin sheen, not gloss and not matte. Colour is saturated: primary red, blue, yellow, green.
+- Build the set and the props from the same bricks. Curves become steps. No brand logos, no real toy-line names on the bricks.
+- Motion is stop-motion (15 fps): snap poses, held beats and hard starts, not smooth easing.`;
+const STYLE_CRAFT = { 'animation-styles/brick': LEGO_CRAFT };
+
+// The short-form director brief: the system prompt for Shorts. Long-Form keeps its own prompt.
+const SHORT_DIRECTOR = `You are a short-form director for vertical social video (Shorts, Reels, TikTok). You write scripts that hold attention second by second, and you pick the best available animation tool for each scene. Follow these rules:
+- Hook: the first scene, in the first 1 to 2 seconds, shows something visually odd or striking about the premise. No title cards, no "hi, today we…", no setup talk before the picture moves.
+- Visual change: a new picture every 2 to 4 seconds. Each scene adds a new action, reaction, place, angle or scale. A static shot never lasts more than 4 seconds.
+- Physical action and reactions: characters act with their bodies and react with visible faces and gestures. Escalate: every beat raises the stakes or the absurdity one step, and the last third is bigger than the opening.
+- Camera: every scene states its framing and camera move (extreme close-up, close-up, medium, wide, overhead, low angle; static, push in, pull out, whip pan, handheld shake) and how it cuts in (hard cut, match cut on a shape, whip, smash cut). Vary them, and use a match cut or a whip at least every few scenes.
+- Visual explanation: when an idea needs explaining, the picture demonstrates it with objects and actions. Never a voice explaining what the picture should show.
+- Ending: a final visual beat that is unexpected, funny or quietly unsettling, paying off something set up earlier. No moral, no "subscribe", no forced dialogue. The last line of narration is optional.
+- Narration: sparse. Many scenes are silent (""), the picture carries them. Dry, adult, sarcastic, sometimes absurd. Never preachy, never cute for its own sake. At most 2 words per second of scene, so every line can be heard in full.
+- Topics: any theme. Work and office life, relationships, cooking, pets, sport, DIY disasters, history, crime comedy, space, travel, bureaucracy, the body, money. Not only science or hypotheses.
+- Adult humour is fine (rude, cynical, dark, a little filthy in innuendo); no slurs, no sexual content, nothing cruel to a real identifiable person.
+Return only the JSON requested.`;
+
+// Scene signature: a clip is reused on a rebuild only while the scene it was made from is unchanged.
+export function sceneSig(s) {
+  const keys = ['tool', 'start', 'end', 'visual', 'camera', 'narration', 'onscreen', 'sound', 'notes'];
+  return crypto.createHash('sha1').update(JSON.stringify(keys.map((k) => s[k] ?? ''))).digest('hex').slice(0, 16);
+}
+
+// Script checks, shown in the studio and never blocking: timing, pace, narration speed, tools and camera.
+export function scriptWarnings(p) {
+  const out = [], short = p.mode !== 'long', cat = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog.json'), 'utf8'));
+  const tools = new Set(cat.tools.flatMap((t) => t.styles.map((s) => `${t.id}/${s.id}`)));
+  let at = 0;
+  for (const s of p.scenes) {
+    const len = (+s.end || 0) - (+s.start || 0), id = `Scene ${s.n}`;
+    if (Math.abs((+s.start || 0) - at) > 0.05) out.push(`${id} starts at ${s.start} s, but the previous scene ends at ${at.toFixed(1)} s.`);
+    at = +s.end || 0;
+    if (!(len > 0)) out.push(`${id} has no length.`);
+    // Shorts made with a chosen length follow the cinematic rules; older projects only get the generic checks
+    if (short && p.target && len > 4.5) out.push(`${id} lasts ${len.toFixed(1)} s: a Short picture should change within 4 s.`);
+    const words = String(s.narration || '').trim().split(/\s+/).filter(Boolean).length;
+    if (len > 0 && words / len > 2.6) out.push(`${id} has ${words} words in ${len.toFixed(1)} s: too fast to hear.`);
+    if (s.tool && !tools.has(String(s.tool))) out.push(`${id} uses an unknown tool "${s.tool}".`);
+    if (!s.visual) out.push(`${id} has no picture described.`);
+    if (short && p.target && !s.camera) out.push(`${id} has no camera direction.`);
+  }
+  if (short && p.target && at && Math.abs(at - p.target) / p.target > 0.1) out.push(`The script runs ${at.toFixed(1)} s; the chosen length is about ${p.target} s.`);
+  return out;
+}
 // APPROXIMATE render minutes per 5 s of video, [min, max], read from the catalog `speed` text. Not validated by real renders.
 const MIN_PER_5S = { 'animation-styles': [1, 10], tvhead: [0.1, 0.3], animate: [1, 2], painted: [4, 6], kinetic: [0.2, 0.5], whatif: [1.5, 3], hyperframes: [1, 2], remotion: [0.5, 1], claymation: [25, 35], 'motion-studio': [0.25, 0.5], cartoon3d: [0.8, 1.5], blender3d: [10, 20], 'exploded-product': [1, 3], 'sci-flat': [1, 3], 'sci-fluoro': [0.5, 3], 'sci-molecular': [0.5, 3], 'sci-notebook': [0.5, 3] };
 
@@ -123,7 +191,8 @@ function claude(args, input, { cwd, onEvent }) {
 
 const leanFlags = () => ['--no-session-persistence', '--strict-mcp-config', '--mcp-config', emptyMcp(), '--setting-sources', '', '--disable-slash-commands'];
 
-export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8, refs = []) {
+// short = { duration: '20-30' | '60-70' | 'custom', seconds } for Short-form; minutes is used for Long-Form only
+export async function writeScript(prompt, format = '9:16', style = null, mode = 'short', minutes = 8, refs = [], short = {}) {
   const prepared = refs.map(prepRef); // validated before the project exists
   const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'catalog.json'), 'utf8'));
   const [tid, sid] = String(style || '').split('/');
@@ -134,85 +203,66 @@ export async function writeScript(prompt, format = '9:16', style = null, mode = 
   const styleName = st.name === tool.name ? tool.name : `${st.name} (${tool.name})`;
   const base = (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'video');
   let slug = base, k = 2; while (fs.existsSync(pfile(slug))) slug = `${base}-${k++}`;
-  save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, ...(long ? { minutes } : {}), voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
+  const shortLen = long ? 0 : shortTarget(short.duration, short.seconds);
+  save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, mode, ...(long ? { minutes } : { duration: short.duration || '60-70', target: shortLen }), voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the ${long ? 'Long-Form episode' : 'script'} in ${styleName}…` }], final: null, createdAt: now() });
   prepared.forEach((r) => addRef(slug, r));
-  const target = Math.round(minutes * 60), nScenes = Math.round(target / 4);
+  const target = shortLen || Math.round(minutes * 60);
+  const nScenes = long ? Math.round(target / 4) : shortSceneCount(target);
+  const craft = STYLE_CRAFT[`${tid}/${sid}`] ? `\n\nStyle craft:\n${STYLE_CRAFT[`${tid}/${sid}`]}` : '';
   const system = long
     ? 'You are a long-form video director. You write explainer episodes of the length requested, told scene by scene, second by second, with a hook at the start and one complete idea at the end, and you pick the best available animation tool for each scene. Return only the JSON requested.'
-    : 'You are a short-form video director. You turn an idea into a script told scene by scene, second by second, and pick the best available animation tool for each scene. Return only the JSON requested.';
-  const input = `The user's idea:\n"""${prompt}"""\n\nFormat: ${format}.\n\nThe user chose ONE style for the whole video: ${styleName}, tool id "${style}". About it: ${tool.what}\nEvery scene uses this style and only this style. Design every scene for what this style does well.\n\nWrite the ${long ? 'episode' : 'video'}:
+    : SHORT_DIRECTOR;
+  const input = `The user's idea:\n"""${prompt}"""\n\nFormat: ${format}.\n\nThe user chose ONE style for the whole video: ${styleName}, tool id "${style}". About it: ${tool.what}\nEvery scene uses this style and only this style. Design every scene for what this style does well.\n\nWrite the ${long ? 'episode' : 'Short'}:
 - title (short), slug (lowercase-with-hyphens), music (lofi/ambient/upbeat/epic/none).
 ${long
   ? `- scenes: one picture each, 2-6 s, contiguous from 0. The total must be about ${target} s (${minutes} minutes, within 5%), so about ${nScenes} scenes averaging 4 s. Do not pad: every scene must add new information or action; if the idea needs less, shorten the episode instead of stretching scenes. Leave some silent beats (narration "") so the pace breathes. Keep one clear arc: hook, development, one complete idea.\n- bible: one short paragraph that fixes the characters, look, palette and tone, so every later block of scenes can match them.`
-  : '- scenes: one picture each, 2-6 s, contiguous from 0, total 20-45 s unless the idea asks for another length.'}
+  : `- scenes: about ${nScenes} pictures, each 2 to 4 s, contiguous from 0. The total must be about ${target} s (within 5%). Change the picture often: a new action, reaction, place, angle or scale in every scene. Open with a hook in the first scene.
+- bible: one paragraph that fixes everything every scene is built from: the characters (look, proportions, colours, signature props), the places, the light and palette, and the tone. Every later scene repeats it, so be concrete.
+- camera (in every scene): framing and camera move, and how it cuts in from the scene before (e.g. "medium shot, slow push in; hard cut from the wide").
+- Finish on an unexpected visual beat that pays off something earlier.`}
 - visual: exactly what we see (subject, action, framing), concrete enough to animate.
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
-- tool: always "${style}".${refsText(slug)}`;
+- tool: always "${style}".${craft}${refsText(slug)}`;
   // with references Claude may open the images (Read tool); without them it works text-only, as before
   const refTools = prepared.length ? ['--tools', 'Read', '--allowedTools', 'Read', '--add-dir', path.join(PROJECTS, slug)] : ['--tools', ''];
-  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', ...refTools, '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
+  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', ...refTools, '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SHORT_SCHEMA), ...leanFlags()];
   (async () => {
     try {
       const r = await claude(args, input, { cwd: ROOT });
       const d = r.structured_output || JSON.parse(r.result);
-      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
+      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (about ${target} s asked). Edit anything, then validate to generate the video.` }); });
     } catch (e) { update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'Script failed: ' + e.message }); }); }
   })();
   return slug;
 }
 
-export function buildProject(slug) {
-  if (load(slug).mode === 'long') return buildLong(slug);
-  if (running.has(slug)) return;
-  update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { delete s.clip; s.status = 'pending'; }); p.log.push({ at: now(), text: `Claude Code (${BUILD_MODEL}) started building the video` }); });
-  const skill = path.join(BUILD, '.claude', 'skills', 'video-studio', 'SKILL.md');
-  const input = `Build the Video Studio project "${slug}". The user already validated its script: the scenes in ${pfile(slug)} are the contract (tool, timing, visual, narration, on-screen text, sound, notes).
-Read ${skill} first (sections 4 "Build", "Tool notes" and "Rules") and ${path.join(ROOT, 'catalog.json')}, then build every scene, register each clip with node "${path.join(ROOT, 'vs.mjs')}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4, stitch with node "${path.join(ROOT, 'tools', 'stitch.mjs')}" ${slug}, check the result, and finish with node "${path.join(ROOT, 'vs.mjs')}" done ${slug} final.mp4. Report short progress lines with vs.mjs progress as you go. Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.${refsText(slug)}`;
-  const args = ['-p', '--model', BUILD_MODEL, '--output-format', 'stream-json', '--verbose', '--tools', 'Bash,Read,Write,Edit,Glob,Grep', '--allowedTools', 'Bash,Read,Write,Edit,Glob,Grep', '--add-dir', BUILD, ...leanFlags()];
-  let lastLog = 0;
-  claude(args, input, {
-    cwd: BUILD,
-    onEvent: (ev) => {
-      if (ev.type === '_spawned') { running.set(slug, ev.child); return; }
-      if (ev.type !== 'assistant') return;
-      for (const c of ev.message?.content ?? []) {
-        if (c.type === 'tool_use' && Date.now() - lastLog > 1500) {
-          const i = c.input ?? {};
-          const what = c.name === 'Bash' ? String(i.description || i.command || '').slice(0, 110) : `${c.name.toLowerCase()} ${path.basename(String(i.file_path || i.pattern || ''))}`;
-          if (!/vs\.mjs/.test(what)) { logTo(slug, 'Claude · ' + what); lastLog = Date.now(); }
-        }
-      }
-    },
-  }).then(() => {
-    running.delete(slug);
-    const p = load(slug);
-    if (p.status !== 'done') update(slug, (x) => { x.status = x.final ? 'done' : 'error'; x.log.push({ at: now(), text: x.final ? 'Finished' : 'Claude stopped before the final video' }); });
-  }).catch((e) => { running.delete(slug); update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'Build failed: ' + e.message }); }); });
-}
-
-// Long-Form: the same scenes built in blocks of LONG_BLOCK, one Claude session per block, in order.
-// Each block repeats the episode bible and looks at the last frame of the scene before it, so the look and story carry on.
+// Short-Form and Long-Form share one build: the scenes in blocks of LONG_BLOCK, one Claude session per block, in order.
+// Each block repeats the visual bible and looks at the last frame of the scene before it, so the look and story carry on.
+export function buildProject(slug) { return buildBlocks(slug); }
 const cancelled = new Set();
-// a clip counts as finished only if ffprobe can read a video stream from it
+// a clip is reused only if it is a readable video and was made from the scene as it is now (sig), or was made before sigs existed
 function validClip(slug, s) {
   if (!s.clip) return false;
+  if (s.sig && s.sig !== sceneSig(s)) return false;
   const f = path.join(PROJECTS, slug, s.clip); if (!fs.existsSync(f) || fs.statSync(f).size < 1000) return false;
   const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', f], { encoding: 'utf8' });
   return r.status === 0 && /^video/.test(r.stdout.trim()); // ffprobe prints "video," with csv output
 }
-async function buildLong(slug) {
+async function buildBlocks(slug) {
   if (running.has(slug)) return;
   cancelled.delete(slug);
-  // keep scenes whose clip is a readable video; only the rest is (re)built. Model: the project's buildModel, else LONG_MODEL.
-  const model = load(slug).buildModel || LONG_MODEL;
-  update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { if (!validClip(slug, s)) { delete s.clip; s.status = 'pending'; } }); p.log.push({ at: now(), text: `Claude Code (${model}) started the Long-Form build` }); });
+  // keep scenes whose clip is still valid; only the rest is (re)built. Model: the project's buildModel, else the mode's default.
+  const mode0 = load(slug).mode === 'long' ? 'Long-Form' : 'Short-Form';
+  const model = load(slug).buildModel || (mode0 === 'Long-Form' ? LONG_MODEL : BUILD_MODEL);
+  update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { if (!validClip(slug, s)) { delete s.clip; delete s.sig; s.status = 'pending'; } }); p.log.push({ at: now(), text: `Claude Code (${model}) started the ${mode0} build` }); });
   const skill = path.join(BUILD, '.claude', 'skills', 'video-studio', 'SKILL.md');
   const vs = path.join(ROOT, 'vs.mjs'), stitch = path.join(ROOT, 'tools', 'stitch.mjs');
   const args = ['-p', '--model', model, '--output-format', 'stream-json', '--verbose', '--tools', 'Bash,Read,Write,Edit,Glob,Grep', '--allowedTools', 'Bash,Read,Write,Edit,Glob,Grep', '--add-dir', BUILD, ...leanFlags()];
   const pending = load(slug).scenes.filter((s) => !s.clip);
   const blocks = []; for (let i = 0; i < pending.length; i += LONG_BLOCK) blocks.push(pending.slice(i, i + LONG_BLOCK));
-  if (!blocks.length) { update(slug, (x) => { x.status = 'script-ready'; x.log.push({ at: now(), text: 'Nothing to build: every scene already has a valid clip' }); }); return; }
+  // every clip is valid already: one session still stitches the final video (new music or sound, or a lost final)
+  if (!blocks.length) blocks.push([]);
   let lastLog = 0;
   const onEvent = (ev) => {
     if (ev.type === '_spawned') { running.set(slug, ev.child); return; }
@@ -228,14 +278,18 @@ async function buildLong(slug) {
   try {
     for (let k = 0; k < blocks.length; k++) {
       if (cancelled.has(slug)) { if (load(slug).status === 'building') update(slug, (x) => { x.status = 'script-ready'; x.log.push({ at: now(), text: 'Build stopped' }); }); return; }
-      const block = blocks[k], first = block[0].n, last = block[block.length - 1].n, isLast = k === blocks.length - 1;
-      const p = load(slug), prev = p.scenes.find((s) => s.n === first - 1);
+      const block = blocks[k], isLast = k === blocks.length - 1, empty = !block.length;
+      const first = empty ? null : block[0].n, last = empty ? null : block[block.length - 1].n;
+      const p = load(slug), prev = first ? p.scenes.find((s) => s.n === first - 1) : null;
+      const kind = p.mode === 'long' ? 'LONG-FORM' : 'SHORT-FORM';
       const prevNote = prev ? `scene ${prev.n} came just before it: ${prev.visual}. Extract its last frame (ffmpeg -sseof -0.1 -i clips/scene-${String(prev.n).padStart(2, '0')}.mp4 -frames:v 1 last.png) and look at it, so this block starts where that one ends.` : 'this is the first block.';
-      const input = `Build the Video Studio LONG-FORM project "${slug}", block ${k + 1} of ${blocks.length}: scenes ${first} to ${last} only. The user already validated the script: the scenes in ${pfile(slug)} are the contract (tool, timing, visual, narration, on-screen text, sound, notes).
-Episode bible, keep it identical in every block (characters, look and palette, tone): ${p.bible || 'none was given: infer it from the scene descriptions and keep it consistent'}
+      const craft = STYLE_CRAFT[p.style] ? `\nStyle craft, keep it in every block:\n${STYLE_CRAFT[p.style]}` : '';
+      const what = empty ? 'every scene already has a valid clip: do not build anything, only stitch' : `scenes ${first} to ${last} only`;
+      const input = `Build the Video Studio ${kind} project "${slug}", block ${k + 1} of ${blocks.length}: ${what}. The user already validated the script: the scenes in ${pfile(slug)} are the contract (tool, timing, camera, visual, narration, on-screen text, sound, notes).
+Visual bible, keep it identical in every block (characters and their look, places, light and palette, tone): ${p.bible || 'none was given: infer it from the scene descriptions and keep it consistent'}${craft}
 Continuity: ${prevNote}${refsText(slug)}
-Read ${skill} first (sections 4 "Build", "Tool notes", "Rules" and "Long-Form"). Register each clip with node "${vs}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4. ${isLast ? `When every scene has a clip, stitch with node "${stitch}" ${slug}, check the result, and finish with node "${vs}" done ${slug} final.mp4.` : 'Do not stitch or mark the project done: later blocks follow.'} Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.`;
-      logTo(slug, `Block ${k + 1}/${blocks.length}: scenes ${first}–${last}`);
+Read ${skill} first (sections 4 "Build", "Tool notes", "Rules" and "${p.mode === 'long' ? 'Long-Form' : 'Short-Form'}"). ${empty ? '' : `Register each clip with node "${vs}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4. `}${isLast ? `When every scene has a clip, stitch with node "${stitch}" ${slug}, check the result, and finish with node "${vs}" done ${slug} final.mp4.` : 'Do not stitch or mark the project done: later blocks follow.'} Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.`;
+      logTo(slug, empty ? 'Stitching the final video from the clips that are already there' : `Block ${k + 1}/${blocks.length}: scenes ${first}–${last}`);
       const r = await claude(args, input, { cwd: BUILD, onEvent });
       const u = r.usage || {};
       logTo(slug, `Block ${k + 1} tokens: input ${u.input_tokens || 0}, output ${u.output_tokens || 0}, cache read ${u.cache_read_input_tokens || 0}, cache write ${u.cache_creation_input_tokens || 0}; cost $${(r.total_cost_usd || 0).toFixed(4)}; model ${model}`);

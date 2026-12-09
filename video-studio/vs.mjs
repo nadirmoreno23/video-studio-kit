@@ -13,9 +13,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef } from './agent.mjs';
+import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef, sceneSig, scriptWarnings, SHORT_CUSTOM } from './agent.mjs';
 import { listVoices, speak as speakEL } from './tools/elevenlabs.mjs';
-const view = (p) => ({ ...p, estimate: estimate(p) }); // project + approximate build time (never saved)
+const view = (p) => ({ ...p, estimate: estimate(p), warnings: scriptWarnings(p) }); // project + approximate build time + script checks (never saved)
 const MANUAL = process.env.VS_MANUAL === '1'; // 1 = an interactive Claude session builds (vs.mjs wait)
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -90,7 +90,10 @@ async function handle(req, res) {
     if (!prompt) return json(res, 400, { error: 'write a prompt' });
     const mode = b.mode === 'long' ? 'long' : 'short';
     const minutes = Math.min(20, Math.max(1, Math.round(+b.minutes) || 8)); // Long-Form episode length, 1–20 min
-    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : []) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    // Short-Form length: 20–30 s, 60–70 s (default) or custom seconds (10–180)
+    const duration = ['20-30', '60-70', 'custom'].includes(b.duration) ? b.duration : '60-70';
+    const seconds = Math.min(SHORT_CUSTOM.max, Math.max(SHORT_CUSTOM.min, Math.round(+b.seconds) || 30));
+    try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : [], { duration, seconds }) }); } catch (e) { return json(res, 400, { error: e.message }); }
   }
   const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z]+)?$/);
   if (pm) {
@@ -107,7 +110,7 @@ async function handle(req, res) {
     }
     if (!action && req.method === 'PUT') {
       const b = await body(req);
-      for (const k of ['title', 'idea', 'format', 'voice', 'music', 'scenes', 'style', 'styleName']) if (b[k] !== undefined) cur[k] = b[k];
+      for (const k of ['title', 'idea', 'format', 'voice', 'music', 'scenes', 'style', 'styleName', 'bible']) if (b[k] !== undefined) cur[k] = b[k];
       if (cur.status === 'done' && b.scenes !== undefined) cur.status = 'script-ready'; // edited after finishing: ready to generate again
       if (cur.status === 'draft' && cur.scenes.length) cur.status = 'script-ready';
       return json(res, 200, view(save(cur)));
@@ -168,7 +171,7 @@ if (cmd === 'serve') {
 } else if (cmd === 'progress') {
   const slug = process.argv[3], p = load(slug), text = process.argv[4] || '';
   const sc = arg('--scene'), clip = arg('--clip'), st = arg('--status');
-  if (sc) { const s = p.scenes.find((x) => String(x.n) === String(sc)); if (s) { if (clip) s.clip = clip; s.status = clip ? 'done' : 'building'; } }
+  if (sc) { const s = p.scenes.find((x) => String(x.n) === String(sc)); if (s) { if (clip) { s.clip = clip; s.sig = sceneSig(s); } s.status = clip ? 'done' : 'building'; } } // sig: the clip belongs to this scene as it is now
   if (st) p.status = st;
   if (text) p.log.push({ at: now(), text });
   save(p); console.log('ok');

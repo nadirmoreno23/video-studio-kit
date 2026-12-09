@@ -13,8 +13,10 @@ Everything is free and local: Claude (this session) writes and builds, the repos
 - Read `$VS/catalog.json` once: every tool, its styles, status, speed and how to build with it (`build`), plus the example clip.
 
 ## 2. Idea → script → scenes (don't ask questions first)
-From the user's idea, decide: title, format (default 9:16), length (default 30–45 s), and write the **scenes**:
-- One scene = one picture, 2–6 s. Fields: `n`, `start`, `end` (seconds, contiguous from 0), `tool` (`<toolId>/<styleId>` from the catalog), `visual` (what we see, concrete), `narration` (≤ 2.4 words per second of the scene), `onscreen` (text burned in), `sound`, `notes` (empty: for the user).
+From the user's idea, decide: title, format (default 9:16), length (the studio sets it: Short 20–30 s, 60–70 s by default, or custom 10–180 s; when no length is set, about 60 s), and write the **scenes** and the **visual bible**:
+- **Short:** a new picture every 2–4 s, a hook in the first scene, physical action and reactions that escalate, an unexpected visual ending, adult sarcastic humour when it fits, any topic (not only science). The full director brief is `SHORT_DIRECTOR` in `video-studio/agent.mjs`; it applies when the studio writes the script.
+- **bible** (Short and Long): one paragraph that fixes the characters (look, proportions, colours, signature props), the places, the light and palette, and the tone. Every scene is built from it. Keep it identical in every scene and every block.
+- One scene = one picture. Fields: `n`, `start`, `end` (seconds, contiguous from 0), `tool` (`<toolId>/<styleId>` from the catalog), `visual` (what we see, concrete), `camera` (Short: framing, camera move, and how the scene cuts in), `narration` (≤ 2.4 words per second of the scene), `onscreen` (text burned in), `sound`, `notes` (empty: for the user). Long-Form scenes are 2–6 s; Short scenes 2–4 s.
 - **Pick the tool per scene by what the picture needs** and keep one look unless the user wants a style change per beat (animation-styles is built for switching). Favour fast tools (tvhead, animation-styles 2D, HyperFrames, Remotion, kinetic) and warn in a note when a scene uses a slow one (Blender clay ≈ 6 min per second of video, lemo ≈ 30–60 min per film).
 - Only tools in groups `makers` and `demo-only`; never `paid` ones.
 Write it to a temp JSON `{ "title", "idea", "format", "voice": {"engine":"kokoro","voice":"none","on":false}, "music": "lofi", "scenes": [...] }`, then `node "$VS/vs.mjs" new <slug> <file>`.
@@ -31,11 +33,13 @@ For every scene, in order (report each with `node vs.mjs progress <slug> "scene 
 1. Make a clip of exactly `end - start` seconds in the scene's tool/style, at the project's format, **silent** (music, and a voice-over only if the user picked one in the studio, are added at the end). Put it in `VS/projects/<slug>/clips/scene-NN.mp4` and register it: `vs.mjs progress <slug> "scene N rendered" --scene N --clip clips/scene-NN.mp4`.
 2. Use the tool's working setup in `BUILD/demos/…` (see `catalog.json` → `build`, and the notes below) as the template: copy it to `VS/projects/<slug>/work/<tool>-<n>/`, never edit the demo in place.
 3. Check before moving on: `ffmpeg -i clip -vf "fps=2,scale=200:-2,tile=8x1" -frames:v 1 sheet.jpg`, then Read it. Does it show the scene's `visual`? Any blank frames, zoom flashes, cut-off subjects? Fix once.
-Keep the subject identical across scenes (same character, colours) when it is the same story.
+Keep the subject identical across scenes (same character, colours) when it is the same story. The project's `bible` and, for brick, the style craft are in the build prompt: follow them in every scene.
+A clip is reused on a rebuild only while its scene is unchanged (`sig` in the project): an edited scene is rebuilt, the rest is kept.
 When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambient|upbeat|epic|none]` → `projects/<slug>/final.mp4`. The stitch mixes the clip's own audio, one sound effect per scene from its `sound` field (ElevenLabs sound generation, cached in `projects/<slug>/sfx/`), the narration if the user picked a voice, and the music under them. Do not add sound yourself: the stitch does it. Watch it as a contact sheet (1 frame per second) and fix real problems, then `node vs.mjs done <slug> final.mp4` and `vs.mjs reply` a 2-line summary (length, tools, anything you couldn't do). Tell the user to listen once: Claude can't hear the mix.
 
 ## Tool notes (learned on this PC: Windows, Intel GPU, user name with "Á")
 - **animation-styles** (`demos/animation-styles`): one beat per scene in `story.json`; new subjects = new draw functions like `lib/fire.js` / `lib/fire3d.js`, used by every style. 3D looks ≈ 2–7 s/frame.
+- **animation-styles brick (LEGO 3D)**: copy the template, then write the scene's subject in `styles/brick.js` with `lib/lego.js`: `brick(scene, {x,y,z,w,d,h,color})` for every brick (studs on top), and `minifig({torso, legs, hair, hat})` + `pose({armL, armR, legL, legR, turn})` for the characters (the same colours every scene, from the bible). Use one warm sun with shadows, the same camera framing per shot family, and the brick grid (rows staggered). Render stills and look: the minifigure must read at phone size. The render runs at 15 fps (stop-motion): build poses that snap, not smooth easing. Software rendering in Chrome needs `--no-sandbox` when running as root (`PUPPETEER_EXECUTABLE_PATH` to a wrapper script).
 - **tvhead** (`studio/`): story.json in `studio/episodes/<slug>/`. Always top-level `"transition": "cut"`, `"flips": false`, scene `"cam": "still"`, cast `"enter": "none"` (the defaults read as zoom flashes). Standing props need `"y": 615`. Kokoro is the voice (patched in `studio/lib/voice.mjs`; re-apply `studio/tts/patch_voice.py` after tvhead's bootstrap). For a silent clip use `--offline` or mute it.
 - **animate**: pieces in `demos/animate/pieces/<name>`; `node .claude/skills/animate/tools/build.mjs`, `still.mjs`, `export.mjs --share`.
 - **painted**: `demos/painted` (copy, don't use its rsync scaffold); 16:9; 1–4 s/frame.
@@ -48,8 +52,12 @@ When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambi
 - Python with this user's path: espeak/Kokoro need ASCII paths (handled in `studio/tts/speak.py`).
 - Disk C: is nearly full: clean `BUILD/tmp-remotion` after big Remotion renders.
 
+## Short-Form (project `mode` is `"short"`)
+- A Short of the length the user picked (20–30 s, 60–70 s standard, or custom seconds), 9:16. Scenes of 2–4 s, so a 65 s Short has about 22 scenes. The build uses the same **blocks of 12 scenes** as Long-Form, so a 60–70 s Short is two Claude sessions and the second one starts from the last frame of the first.
+- `warnings` in the project (shown in the studio) list timing, pace, unknown tools and missing camera directions. Fix them in the scene table before building.
+
 ## Long-Form (project `mode` is `"long"`)
-- An episode of the length the user picked (1–20 min, default 8; about 4 s per scene, so about 15 scenes per minute), 16:9 by default. The build runs in **blocks of 12 scenes**, one Claude session per block, in order. The server gives you the block's scene numbers and the episode **bible** (characters, look, palette, tone): repeat the bible exactly in every block.
+- An episode of the length the user picked (1–20 min, default 8; about 4 s per scene, so about 15 scenes per minute), 16:9 by default. The build runs in **blocks of 12 scenes**, one Claude session per block, in order. The server gives you the block's scene numbers and the **bible** (characters, look, palette, tone): repeat the bible exactly in every block.
 - Before the first scene of a block, extract the last frame of the scene before it and look at it, so the look and the story carry on from there.
 - Only the last block stitches and marks the project done. Lemo and story-video are not built in Long-Form.
 - Clips (30–50 s, 9:16, subtitles) are cut afterwards from the finished episode by `tools/clips.mjs`; you do not build them.

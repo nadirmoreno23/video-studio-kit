@@ -26,6 +26,8 @@
         <select id="newMode" title="Video type"><option value="short">Short-form</option><option value="long">Long-form</option></select>
         <select id="newMinutes" title="Episode length" hidden><option value="1">1 min</option><option value="3">3 min</option><option value="5">5 min</option><option value="8" selected>8 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="custom">Custom…</option></select>
         <input id="newMinutesCustom" type="number" min="1" max="20" value="8" title="Minutes (1–20)" hidden>
+        <select id="newDuration" title="Short length"><option value="60-70" selected>60–70 s (standard)</option><option value="20-30">20–30 s</option><option value="custom">Custom…</option></select>
+        <input id="newSeconds" type="number" min="10" max="180" value="30" title="Seconds (10–180)" hidden>
         <select id="newFormat" title="Format"><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="1:1">1:1</option></select>
         <button id="writeScript" class="primary small">Write the script</button>
       </div>
@@ -87,6 +89,12 @@
 
         <div id="writing" class="writing" hidden><span class="dot"></span> Claude is writing the script…</div>
 
+        <div id="bibleBlock" class="card-inner">
+          <div class="refs-head"><h3>Visual bible</h3><span class="muted">Characters, places, light, palette and tone. Every scene is built from this text, so keep it concrete.</span></div>
+          <textarea id="bible" class="bible" rows="4" placeholder="e.g. A minifigure with a red torso, blue legs and a black hair piece…"></textarea>
+          <span id="bibleState" class="savestate"></span>
+        </div>
+
         <div id="refs" class="card-inner">
           <div class="refs-head"><h3>Referencias visuales</h3><span class="muted">Personajes, escenarios, estilo u otras. Claude las abre al generar el vídeo para mantener la coherencia.</span></div>
           <div class="refs-add">
@@ -103,9 +111,10 @@
             <span id="total" class="total"></span>
             <button id="addScene" class="ghost">+ Scene</button>
           </div>
+          <ul id="warnings" class="warnings" hidden></ul>
           <div class="table-wrap">
             <table class="scenes">
-              <thead><tr><th>#</th><th>Time (s)</th><th>Style</th><th>What we see</th><th>Narration</th><th>On-screen text</th><th>Sound</th><th>Notes for Claude</th><th></th></tr></thead>
+              <thead><tr><th>#</th><th>Time (s)</th><th>Style</th><th>What we see</th><th>Camera &amp; cut</th><th>Narration</th><th>On-screen text</th><th>Sound</th><th>Notes for Claude</th><th></th></tr></thead>
               <tbody id="sceneRows"></tbody>
             </table>
           </div>

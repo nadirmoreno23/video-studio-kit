@@ -18,7 +18,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .brand select { border: none; background: transparent; font-weight: 600; font-size: 15px; max-width: 280px; cursor: pointer; }
 .prompt { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .prompt textarea { border: none; outline: none; resize: vertical; min-height: 96px; background: transparent; font-size: 14px; line-height: 1.45; }
-.prompt-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.prompt-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+#newDuration { max-width: 128px; }
+#newSeconds { width: 64px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; background: var(--panel); }
 .prompt-bar select { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--panel); }
 .primary.small { padding: 7px 14px; }
 .cat-head { display: flex; justify-content: space-between; align-items: center; padding: 0 6px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
@@ -146,6 +148,14 @@ table.scenes { width: 100%; border-collapse: collapse; min-width: 1100px; }
 #clipList { margin: 0; padding-left: 18px; font-size: 13px; }
 #clipList li { margin-bottom: 4px; }
 #clipList .muted { color: var(--muted); font-size: 12px; }
+/* visual bible and script checks */
+#bibleBlock { margin-bottom: 12px; }
+#bibleBlock .refs-head { margin-bottom: 6px; }
+textarea.bible { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 8px 10px; resize: vertical; line-height: 1.45; }
+textarea.bible:focus { border-color: var(--accent); outline: none; }
+.warnings { margin: 6px 0 4px; padding: 8px 12px 8px 26px; border-radius: 10px; background: #f8eed8; color: #6d5316; font-size: 12.5px; }
+.warnings li { margin: 2px 0; }
+.scenes td textarea[data-k="camera"] { font-size: 13px; }
 /* visual references */
 .refs-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
 .refs-head h3 { margin: 0; }

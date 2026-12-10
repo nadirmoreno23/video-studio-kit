@@ -28,7 +28,7 @@ const node = +process.versions.node.split('.')[0]; node >= 20 ? ok(`Node ${proce
 out('git', ['--version']) ? ok('git') : (bad('git not found: https://git-scm.com'), missing++);
 out('ffmpeg', ['-version']) ? ok('ffmpeg') : (bad('ffmpeg not found on PATH: https://ffmpeg.org/download.html (Windows: winget install Gyan.FFmpeg)'), missing++);
 const PY = ['python', 'python3', 'py'].find((p) => /Python 3\.(1\d|[2-9]\d)/.test(out(p, ['--version']) || ''));
-PY ? ok(`Python (${out(PY, ['--version'])})`) : (bad('Python 3.10+ not found: https://www.python.org'), missing++);
+PY ? ok(`Python (${out(PY, ['--version'])})`) : SKIP_VOICE ? warn('Python 3.10+ not found (voice skipped)') : (bad('Python 3.10+ not found: https://www.python.org'), missing++);
 const claude = out('claude', ['--version']);
 if (!claude) { bad('Claude Code not found: https://claude.com/claude-code (then run `claude` once and log in with your Claude account)'); missing++; }
 else { const st = out('claude', ['auth', 'status']) || ''; /"loggedIn":\s*true/.test(st) ? ok(`Claude Code ${claude.split(' ')[0]} (logged in)`) : warn(`Claude Code ${claude.split(' ')[0]}: run \`claude\` once and log in with your subscription`); }

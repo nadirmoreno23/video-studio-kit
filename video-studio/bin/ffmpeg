@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// macOS shim: the ffmpeg here is a minimal build (no libx264, no libass/drawtext, no -filter_complex_script).
+//  - "-c:v libx264 [-crf N] [-preset P]"  -> h264_videotoolbox
+//  - "-filter_complex_script f"           -> "-/filter_complex f"
+//  - "-vf ass=file.ass"                   -> pass 1 without it, then each caption is drawn by Chrome as a transparent PNG
+//                                            and laid over the picture with the overlay filter (pass 2, audio copied).
+const { spawnSync } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+const REAL = process.env.REAL_FFMPEG || os.homedir() + '/.local/bin/ffmpeg';
+const a = process.argv.slice(2), out = [];
+let assFile = null;
+for (let i = 0; i < a.length; i++) {
+  if ((a[i] === '-c:v' || a[i] === '-vcodec') && a[i + 1] === 'libx264') { out.push('-c:v', 'h264_videotoolbox', '-b:v', '16M'); i++; continue; }
+  if (a[i] === '-filter_complex_script') { out.push('-/filter_complex', a[i + 1]); i++; continue; }
+  if (a[i] === '-vf' && /^ass=/.test(a[i + 1] || '')) { assFile = a[i + 1].slice(4); i++; continue; }
+  if (a[i] === '-preset' || a[i] === '-crf' || a[i] === '-tune') { i++; continue; }
+  out.push(a[i]);
+}
+const run = (args) => spawnSync(REAL, args, { stdio: 'inherit' }).status ?? 1;
+if (!assFile) process.exit(run(out));
+
+// ---- captions ----
+const final = out[out.length - 1];
+const tmp = final.replace(/\.mp4$/, '') + '.nosubs.mp4';
+let st = run([...out.slice(0, -1), tmp]); if (st) process.exit(st);
+// out had "-c:v copy" when there is no -vf; with subtitles the picture must be re-encoded in pass 2 anyway
+const ass = fs.readFileSync(assFile, 'utf8');
+const W = +/PlayResX:\s*(\d+)/.exec(ass)[1], H = +/PlayResY:\s*(\d+)/.exec(ass)[1];
+const sty = /^Style:\s*(.*)$/m.exec(ass)[1].split(',');            // Name,Font,Size,...,Outline(16),Shadow,Align,MarginL,MarginR,MarginV
+const size = +sty[2], outline = +sty[16], mLR = +sty[19], mV = +sty[21];
+const t = (s) => { const [h, m, x] = s.split(':'); return +h * 3600 + +m * 60 + +x; };
+const cues = [...ass.matchAll(/^Dialogue:\s*\d+,([^,]+),([^,]+),[^,]*,[^,]*,\d+,\d+,\d+,[^,]*,(.*)$/gm)]
+  .map((m) => ({ s: t(m[1]), e: t(m[2]), text: m[3].replace(/\{[^}]*\}/g, '').replace(/\\N/g, '\n') }));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subs-'));
+const chrome = (() => { const base = os.homedir() + '/.cache/puppeteer/chrome'; for (const v of fs.readdirSync(base).sort().reverse()) for (const d of fs.readdirSync(path.join(base, v))) { const p = path.join(base, v, d, 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (fs.existsSync(p)) return p; } })();
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+cues.forEach((c, i) => {
+  const html = `<html><body style="margin:0;background:transparent;width:${W}px;height:${H}px;position:relative;overflow:hidden"><div style="position:absolute;left:${mLR}px;right:${mLR}px;bottom:${mV}px;text-align:center;font:${Math.round(size * 0.92)}px Arial,Helvetica,sans-serif;color:#fff;white-space:pre-line;line-height:1.15;-webkit-text-stroke:${outline * 2}px #000;paint-order:stroke fill;text-shadow:0 2px 3px rgba(0,0,0,.5)">${esc(c.text)}</div></body></html>`;
+  const f = path.join(dir, `c${i}.html`); fs.writeFileSync(f, html);
+  const r = spawnSync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000', `--window-size=${W},${H}`, `--screenshot=${path.join(dir, `c${i}.png`)}`, 'file://' + f], { stdio: 'ignore' });
+  if (!fs.existsSync(path.join(dir, `c${i}.png`))) { console.error('caption render failed'); process.exit(1); }
+});
+const inp = ['-i', tmp]; cues.forEach((_, i) => inp.push('-i', path.join(dir, `c${i}.png`)));
+let g = '', prev = '0:v';
+cues.forEach((c, i) => { g += `[${prev}][${i + 1}:v]overlay=enable='between(t,${c.s.toFixed(2)},${c.e.toFixed(2)})':format=auto[v${i}];`; prev = `v${i}`; });
+fs.writeFileSync(path.join(dir, 'ov.fg'), g.replace(/;$/, ''));
+st = run(['-hide_banner', '-loglevel', 'error', '-y', ...inp, '-/filter_complex', path.join(dir, 'ov.fg'), '-map', `[${prev}]`, '-map', '0:a?', '-c:v', 'h264_videotoolbox', '-b:v', '16M', '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', final]);
+fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(tmp, { force: true });
+process.exit(st);

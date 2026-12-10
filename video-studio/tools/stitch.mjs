@@ -92,9 +92,13 @@ if (useVoice) for (const s of P.scenes) {
   }
   const d = dur(f), room = s.end - s.start;
   if (d > room + 0.05) console.warn(`scene ${s.n}: narration is ${d.toFixed(1)} s for a ${room.toFixed(1)} s scene (it will run over)`);
-  const at = s.start + 0.15;
-  voice.push({ f, at, gain: 1 });
-  for (const w of words || []) subWords.push({ text: w.text, start: at + w.start, end: at + w.end });
+  // a line that is longer than its scene is sped up 10 %, and no line starts before the previous one has finished
+  // (otherwise two voices, and two captions, overlap)
+  const tempo = d > room + 0.05 ? 1.1 : 1, prevEnd = voice.length ? voice[voice.length - 1].end : 0;
+  const at = Math.max(s.start + 0.15, prevEnd + 0.2);
+  voice.push({ f, at, gain: 1, tempo, end: at + d / tempo });
+  if (at > s.start + 0.2) console.warn(`scene ${s.n}: narration starts ${(at - s.start).toFixed(1)} s late so it does not overlap the previous line`);
+  for (const w of words || []) subWords.push({ text: w.text, start: at + w.start / tempo, end: at + w.end / tempo });
 }
 if (useVoice && !elevenVoice) console.warn('subtitles skipped: they need the ElevenLabs voice (word timings)');
 
@@ -124,7 +128,7 @@ F.push(`[0:a]aformat=channel_layouts=stereo,aresample=48000,volume=${LEVEL.clip}
 // each effect starts on its action (leading silence removed), is levelled (generated effects come out at very different
 // volumes), then trimmed to its scene and faded out
 for (const l of sfx) tracks.push(addInput(l, `silenceremove=start_periods=1:start_threshold=-40dB,dynaudnorm=f=120:g=7,atrim=0:${l.len},afade=t=out:st=${Math.max(0, l.len - 0.3).toFixed(2)}:d=0.3`));
-const voiceLabels = voice.map((l) => addInput(l));
+const voiceLabels = voice.map((l) => addInput(l, l.tempo > 1 ? `atempo=${l.tempo}` : ''));
 const final = path.join(dir, 'final.mp4');
 let musicLabel = null;
 if (music && fs.existsSync(music)) {

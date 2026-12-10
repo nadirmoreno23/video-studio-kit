@@ -38,7 +38,7 @@ const server = http.createServer((q, s) => {
     const n = Math.round(dur * 30), audio = process.argv.indexOf('--audio')
     const args = ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '30', '-i', '-']
     if (audio > 0) args.push('-i', process.argv[audio + 1], '-c:a', 'aac', '-b:a', '192k', '-shortest')
-    args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out/video.mp4')
+    args.push(...(process.platform === 'darwin' ? ['-c:v', 'h264_videotoolbox', '-b:v', '16M'] : ['-c:v', 'libx264', '-preset', 'medium', '-crf', '17']), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', 'out/video.mp4')
     const ff = cp.spawn('ffmpeg', args, { stdio: ['pipe', 'inherit', 'inherit'] })
     for (let i = 0; i < n; i++) {
       await p.evaluate((v) => window.seek(v), i / 30)

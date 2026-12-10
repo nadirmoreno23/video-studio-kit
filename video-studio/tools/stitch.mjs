@@ -76,6 +76,13 @@ const py = path.join(tts, '.venv', process.platform === 'win32' ? 'Scripts/pytho
 const voice = [];
 const subWords = []; // word timings on the final timeline, from ElevenLabs only (Kokoro gives none)
 const elevenVoice = P.voice?.engine === 'elevenlabs';
+// project.censor = ["puto"]: that word is muted in the narration and covered by a short beep; its caption reads p***.
+// Single quotes around words are dropped from the captions.
+const normWord = (t) => t.replace(/^['‘’"“”«»]+/, '').replace(/['‘’"“”«»]+(?=[.,;:!?…]*$)/, '');
+const censorSet = new Set((P.censor || []).map((c) => String(c).toLowerCase()));
+const isCensored = (t) => censorSet.has(normWord(t).replace(/[.,;:!?…]+$/, '').toLowerCase());
+const maskWord = (t) => { const c = normWord(t), tail = (/[.,;:!?…]+$/.exec(c) || [''])[0], body = c.slice(0, c.length - tail.length); return body[0] + '***' + tail; };
+const beeps = [];
 if (useVoice) for (const s of P.scenes) {
   const text = (s.narration || '').trim(); if (!text) continue;
   const f = path.join(work, `vo-${String(s.n).padStart(2, '0')}.mp3`);
@@ -96,9 +103,16 @@ if (useVoice) for (const s of P.scenes) {
   // (otherwise two voices, and two captions, overlap)
   const tempo = d > room + 0.05 ? 1.1 : 1, prevEnd = voice.length ? voice[voice.length - 1].end : 0;
   const at = Math.max(s.start + 0.15, prevEnd + 0.2);
-  voice.push({ f, at, gain: 1, tempo, end: at + d / tempo });
+  const mutes = [];
+  for (const w of words || []) if (isCensored(w.text)) {
+    const a0 = w.start / tempo, a1 = w.end / tempo, bf = path.join(work, `beep-${beeps.length}.wav`);
+    mutes.push([Math.max(0, a0 - 0.02), a1 + 0.02]);
+    ff(['-f', 'lavfi', '-i', `sine=frequency=1000:duration=${(a1 - a0).toFixed(3)}`, '-af', `volume=0.45,afade=t=in:d=0.008,afade=t=out:st=${Math.max(0, a1 - a0 - 0.01).toFixed(3)}:d=0.01`, '-ar', '48000', '-ac', '2', bf]);
+    beeps.push({ f: bf, at: at + a0, gain: 1 });
+  }
+  voice.push({ f, at, gain: 1, tempo, end: at + d / tempo, mutes });
   if (at > s.start + 0.2) console.warn(`scene ${s.n}: narration starts ${(at - s.start).toFixed(1)} s late so it does not overlap the previous line`);
-  for (const w of words || []) subWords.push({ text: w.text, start: at + w.start / tempo, end: at + w.end / tempo });
+  for (const w of words || []) subWords.push({ text: isCensored(w.text) ? maskWord(w.text) : normWord(w.text), start: at + w.start / tempo, end: at + w.end / tempo });
 }
 if (useVoice && !elevenVoice) console.warn('subtitles skipped: they need the ElevenLabs voice (word timings)');
 
@@ -128,7 +142,8 @@ F.push(`[0:a]aformat=channel_layouts=stereo,aresample=48000,volume=${LEVEL.clip}
 // each effect starts on its action (leading silence removed), is levelled (generated effects come out at very different
 // volumes), then trimmed to its scene and faded out
 for (const l of sfx) tracks.push(addInput(l, `silenceremove=start_periods=1:start_threshold=-40dB,dynaudnorm=f=120:g=7,atrim=0:${l.len},afade=t=out:st=${Math.max(0, l.len - 0.3).toFixed(2)}:d=0.3`));
-const voiceLabels = voice.map((l) => addInput(l, l.tempo > 1 ? `atempo=${l.tempo}` : ''));
+const voiceLabels = voice.map((l) => addInput(l, [l.tempo > 1 ? `atempo=${l.tempo}` : '', ...(l.mutes || []).map(([a, b]) => `volume='if(between(t,${a.toFixed(3)},${b.toFixed(3)}),0,1)':eval=frame`)].filter(Boolean).join(',')));
+for (const b of beeps) voiceLabels.push(addInput(b));
 const final = path.join(dir, 'final.mp4');
 let musicLabel = null;
 if (music && fs.existsSync(music)) {
@@ -150,7 +165,8 @@ if (musicLabel) tracks.push(musicLabel);
 F.push(`${tracks.join('')}amix=inputs=${tracks.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5:LRA=11[a]`);
 // 4. subtitles: a separate caption layer (ASS) burned over the picture in the final encode. The picture is re-encoded only then.
 const subsOn = subWords.length > 0 && !process.argv.includes('--no-subs');
-const cues = subsOn ? cuesFromBlocks(blocksFromWords(subWords), total) : [];
+const vert = SIZE[1] > SIZE[0];
+const cues = subsOn ? cuesFromBlocks(blocksFromWords(subWords, vert ? 44 : undefined), total, vert ? 24 : undefined) : [];
 const videoArgs = subsOn ? ['-vf', 'ass=subs.ass', '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy'];
 if (subsOn) fs.writeFileSync(path.join(work, 'subs.ass'), assFile(cues, SIZE));
 // run in the work folder so the ASS path needs no escaping on Windows

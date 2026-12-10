@@ -27,7 +27,7 @@ let st = run([...out.slice(0, -1), tmp]); if (st) process.exit(st);
 const ass = fs.readFileSync(assFile, 'utf8');
 const W = +/PlayResX:\s*(\d+)/.exec(ass)[1], H = +/PlayResY:\s*(\d+)/.exec(ass)[1];
 const sty = /^Style:\s*(.*)$/m.exec(ass)[1].split(',');            // Name,Font,Size,...,Outline(16),Shadow,Align,MarginL,MarginR,MarginV
-const size = +sty[2], outline = +sty[16], mLR = +sty[19], mV = +sty[21];
+const size = +sty[2], bold = +sty[7] !== 0, outline = +sty[16], shadow = +sty[17], mLR = +sty[19], mV = +sty[21];
 const t = (s) => { const [h, m, x] = s.split(':'); return +h * 3600 + +m * 60 + +x; };
 const cues = [...ass.matchAll(/^Dialogue:\s*\d+,([^,]+),([^,]+),[^,]*,[^,]*,\d+,\d+,\d+,[^,]*,(.*)$/gm)]
   .map((m) => ({ s: t(m[1]), e: t(m[2]), text: m[3].replace(/\{[^}]*\}/g, '').replace(/\\N/g, '\n') }));
@@ -35,7 +35,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subs-'));
 const chrome = (() => { const base = os.homedir() + '/.cache/puppeteer/chrome'; for (const v of fs.readdirSync(base).sort().reverse()) for (const d of fs.readdirSync(path.join(base, v))) { const p = path.join(base, v, d, 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'); if (fs.existsSync(p)) return p; } })();
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 cues.forEach((c, i) => {
-  const html = `<html><body style="margin:0;background:transparent;width:${W}px;height:${H}px;position:relative;overflow:hidden"><div style="position:absolute;left:${mLR}px;right:${mLR}px;bottom:${mV}px;text-align:center;font:${Math.round(size * 0.92)}px Arial,Helvetica,sans-serif;color:#fff;white-space:pre-line;line-height:1.15;-webkit-text-stroke:${outline * 2}px #000;paint-order:stroke fill;text-shadow:0 2px 3px rgba(0,0,0,.5)">${esc(c.text)}</div></body></html>`;
+  const html = `<html><body style="margin:0;background:transparent;width:${W}px;height:${H}px;position:relative;overflow:hidden"><div style="position:absolute;left:${mLR}px;right:${mLR}px;bottom:${mV}px;text-align:center;font:${bold ? 'bold ' : ''}${Math.round(size * 0.92)}px Arial,Helvetica,sans-serif;color:#fff;white-space:pre-line;line-height:1.15;-webkit-text-stroke:${outline * 2}px #000;paint-order:stroke fill;text-shadow:${shadow}px ${shadow + 1}px 0 #000">${esc(c.text)}</div></body></html>`;
   const f = path.join(dir, `c${i}.html`); fs.writeFileSync(f, html);
   const r = spawnSync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--default-background-color=00000000', `--window-size=${W},${H}`, `--screenshot=${path.join(dir, `c${i}.png`)}`, 'file://' + f], { stdio: 'ignore' });
   if (!fs.existsSync(path.join(dir, `c${i}.png`))) { console.error('caption render failed'); process.exit(1); }

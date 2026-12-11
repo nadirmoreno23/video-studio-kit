@@ -24,7 +24,7 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
   const chars = {}, props = {}, animators = {}
   const ids = [...new Set([...Object.keys(script.cast), ...script.dialogue.map((d) => d.char)])]
   for (const id of ids) {
-    const c = await loadCharacter(THREE, id, registry), p = script.cast[id] || { pos: [0, 0, 0] }
+    const p = script.cast[id] || { pos: [0, 0, 0] }, c = await loadCharacter(THREE, id, registry, p)
     c.root.position.set(...p.pos); chars[id] = c; scene.add(c.root); animators[id] = new CharacterAnimator(THREE, c)
   }
   for (const [id, p] of Object.entries(script.cast)) {   // face each other
@@ -32,7 +32,7 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
     if (to) me.rotation.y = Math.atan2(to.x - me.position.x, to.z - me.position.z); else me.rotation.y = p.rotY || 0
     chars[id].baseY = me.rotation.y
   }
-  for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; props[id] = pr; scene.add(pr.root) }
+  for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry, p); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; props[id] = pr; scene.add(pr.root) }
 
   // ---- animation cues: speaker talks during their line, then back to idle; "react" gives listeners a clip ----------
   const cues = Object.fromEntries(ids.map((id) => [id, [{ t: 0, anim: 'idle' }]]))

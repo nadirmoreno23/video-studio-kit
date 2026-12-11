@@ -16,6 +16,21 @@ export class Cinematography {
 
   _pos(id) { const o = this.w.chars[id]?.root || this.w.props?.[id]?.root; return o ? o.getWorldPosition(new this.THREE.Vector3()) : new this.THREE.Vector3() }
   _h(id) { return this.w.chars[id]?.height || 1.7 }
+  _k(id) { return this.w.chars[id]?.camScale || 1 }                       // > 1 for big-headed rigs: camera backs off
+  _hy(id) { return this.w.chars[id]?.headY || this._h(id) * 0.93 }          // height of the middle of the head
+  _stylised(id) { return this._k(id) > 1.25 }
+  _dd(id) { return 1 + (this._k(id) - 1) * 0.4 }                          // distance scale: framing a big head needs ~1.4x, not 2x
+  // facing vector rotated about y by a quarter turn away from the other actors, so a 3/4 camera never ends up behind someone
+  _aim(id, f, ang = 0.62) {
+    const p = this._pos(id); let sc = 0
+    for (const [oid, o] of Object.entries(this.w.chars)) {
+      if (oid === id) continue
+      const v = o.root.getWorldPosition(new this.THREE.Vector3()).sub(p).setY(0)
+      sc += Math.sign(f.z * v.x - f.x * v.z) / (0.5 + v.length())
+    }
+    const t = -Math.sign(sc || 1) * ang, c = Math.cos(t), n = Math.sin(t)
+    return new this.THREE.Vector3(f.x * c + f.z * n, 0, -f.x * n + f.z * c)
+  }
   _dir(id) { const o = this.w.chars[id]?.root; return o ? new this.THREE.Vector3(0, 0, 1).applyQuaternion(o.getWorldQuaternion(new this.THREE.Quaternion())) : new this.THREE.Vector3(0, 0, 1) }
 
   closeUp(id, o = {}) { return { type: 'closeUp', id, fov: o.fov || 30, dist: o.dist || 1.7, side: o.side ?? 0.25, drift: o.drift ?? 0.05 } }
@@ -30,18 +45,26 @@ export class Cinematography {
     const V = (x, y, z) => new T.Vector3(x, y, z)
     if (s.type === 'closeUp') {
       const p = this._pos(s.id), h = this._h(s.id), f = this._dir(s.id), r = V(f.z, 0, -f.x)    // r = character's right-ish
-      const d = s.dist - k * s.drift * 2
-      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, s.side).setY(h * 0.93), look: p.clone().setY(h * 0.9), fov: s.fov }
+      const cs = this._k(s.id), d = (s.dist - k * s.drift * 2) * this._dd(s.id)
+      if (this._stylised(s.id)) return { pos: p.clone().addScaledVector(this._aim(s.id, f), d).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov }
+      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, s.side * cs).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov }
     }
     if (s.type === 'slowZoom') {
-      const p = this._pos(s.id), h = this._h(s.id), f = this._dir(s.id), r = V(f.z, 0, -f.x), d = lerp(s.from, s.to, ease(k))
-      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, 0.12).setY(h * 0.92), look: p.clone().setY(h * 0.9), fov: s.fov, roll: s.roll * (k - 0.5) }
+      const p = this._pos(s.id), f = this._dir(s.id), r = V(f.z, 0, -f.x), cs = this._k(s.id), d = lerp(s.from, s.to, ease(k)) * this._dd(s.id)
+      if (this._stylised(s.id)) return { pos: p.clone().addScaledVector(this._aim(s.id, f, 0.4), d).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov, roll: s.roll * (k - 0.5) }
+      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, 0.12 * cs).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov, roll: s.roll * (k - 0.5) }
     }
     if (s.type === 'overShoulder') {
-      const a = this._pos(s.listener), b = this._pos(s.speaker), hb = this._h(s.speaker), ha = this._h(s.listener)
+      const a = this._pos(s.listener), b = this._pos(s.speaker), cs = Math.max(this._k(s.listener), this._k(s.speaker))
       const axis = b.clone().sub(a).setY(0).normalize(), side = V(axis.z, 0, -axis.x)
-      const pos = a.clone().addScaledVector(axis, -s.back).addScaledVector(side, s.side).setY(ha * 0.96 + s.up - 0.2 + k * 0.03)
-      return { pos, look: b.clone().setY(hb * 0.86), fov: s.fov }
+      if (cs > 1.25) {
+        // big-headed rigs: the listener's head would fill the frame, so frame the speaker three-quarter from the listener's side instead
+        void axis; void side
+        const pos = b.clone().addScaledVector(this._aim(s.speaker, this._dir(s.speaker)), 2.1 * this._dd(s.speaker)).setY(this._hy(s.speaker) + 0.05)
+        return { pos, look: b.clone().setY(this._hy(s.speaker) - 0.05), fov: s.fov }
+      }
+      const pos = a.clone().addScaledVector(axis, -s.back * cs).addScaledVector(side, s.side * cs).setY(this._hy(s.listener) + (s.up - 0.2) * cs + k * 0.03)
+      return { pos, look: b.clone().setY(this._hy(s.speaker) - 0.05), fov: s.fov }
     }
     if (s.type === 'insert') {
       const p = this._pos(s.id), pos = s.pos ? V(...s.pos) : p.clone().add(V(0.25, s.up + 0.1 - k * 0.04, s.dist))

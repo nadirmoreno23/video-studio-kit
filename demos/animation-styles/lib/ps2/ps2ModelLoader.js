@@ -1,10 +1,18 @@
-// ps2ModelLoader: .glb -> normalised, PS2-looking, animatable character.
-//   const c = await loadCharacter(THREE, 'barry', registry)   // or loadProp(THREE, 'paella', registry)
+// ps2ModelLoader: .glb -> normalised, PS2-looking, animatable character. One reusable cast for every video.
+//   const c = await loadCharacter(THREE, 'barry', registry, castEntry)   // or loadProp(THREE, 'paella', registry, { prop })
 //   c.root            Object3D, feet on y=0, height = targetHeight
-//   c.clips           { clipName: AnimationClip }  (embedded + animationFiles)
-//   c.setTint(match, color)   match = material-name regexp/string ('skin') or '*' for all; color = hex | THREE.Color
-//   c.lerpTint(match, from, to, u)  blend between two colours (u 0..1), e.g. pale white -> shrimp red
+//   c.clips / c.logical / c.proc   clips by name / logical clip per animation name / procedural layer per animation name
+//   c.bones           { head, chest, handR, slotR, ... } found by role in ANY rig (ps2Rig.js)
+//   c.setTint(match, color)  c.lerpTint(match, from, to, u)  match = zone name ('skin'), 'a|b', or material-name regexp, '*' = all
+//   c.attachProp(spec)  stick a library prop (ps2Props.js) to a bone;  c.anchors  measured head/eyes/chest points
 //   c.fallback        true when the .glb was missing and a mannequin stands in
+//
+// "Costumes": one base actor (archetype) becomes any character from the scene json. cast.<id> = {
+//     base: "actor_male_casual",
+//     outfit: { colors: { skin, hair, shirt, pants, shoes }, logo: "flag_uk" | "crest" | { kind: "text", text: "€" }, hide: "regex", show: "regex" },
+//     attach: ["sunglasses", { prop: "beer_mug", bone: "rightHand", off: [0, 0, 0], rot: [0, 0, 0], scale: 1 }] }
+import { findBones, resolveBoneName, retargetClip } from './ps2Rig.js'
+import { LIB, makeProp, propNames } from './ps2Props.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -70,19 +78,82 @@ export function normalize(THREE, root, targetHeight) {
   root.updateMatrixWorld(true)
 }
 
-// ---- tint --------------------------------------------------------------------------------------------------------
-function tintApi(THREE, mats, skinNames) {
-  const pick = (match) => {
-    if (match === '*' ) return mats
+// ---- zones: recolour regions of a palette-textured rig -------------------------------------------------------------
+// KayKit-style rigs paint every part from one small palette atlas (a grid of flat gradient cells). A "zone" is a named list of
+// cells ("skin": [0], "hair": [1], ...). Each actor gets its own copy of the atlas, so two actors of the same base can wear
+// different colours, and a zone can be animated every frame (Barry going from pale to shrimp red).
+class ZoneTexture {
+  constructor(THREE, srcTex, zones, grid = [8, 4], rowFlip = false) {
+    const img = srcTex.image, W = img.width, H = img.height
+    this.THREE = THREE; this.grid = grid; this.rowFlip = rowFlip
+    this.cv = document.createElement('canvas'); this.cv.width = W; this.cv.height = H
+    this.ctx = this.cv.getContext('2d', { willReadFrequently: true }); this.ctx.drawImage(img, 0, 0)
+    this.cw = W / grid[0]; this.ch = H / grid[1]
+    this.zones = {}; this.cur = {}
+    for (const [name, cells] of Object.entries(zones)) this.zones[name] = cells.map((i) => this._cell(i))
+    this.tex = new THREE.CanvasTexture(this.cv)
+    this.tex.flipY = srcTex.flipY; this.tex.colorSpace = srcTex.colorSpace
+    this.tex.magFilter = this.tex.minFilter = THREE.NearestFilter; this.tex.generateMipmaps = false; this.tex.anisotropy = 1
+  }
+  _cell(i) {
+    const [gx, gy] = this.grid, col = i % gx, row = this.rowFlip ? gy - 1 - Math.floor(i / gx) : Math.floor(i / gx)
+    const x = col * this.cw, y = row * this.ch, orig = this.ctx.getImageData(x, y, this.cw, this.ch), d = orig.data
+    let s = 0, n = 0; for (let p = 0; p < d.length; p += 4) { s += 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]; n++ }
+    return { x, y, orig, avg: Math.max(24, s / n) }
+  }
+  // paint a zone with `color` (hex / css / THREE.Color): keeps the cell's own light-to-dark gradient
+  set(name, color) {
+    const cells = this.zones[name]; if (!cells) return false
+    const c = color && color.isColor ? color : new this.THREE.Color(color), hex = c.getHex()
+    if (this.cur[name] === hex) return true
+    this.cur[name] = hex
+    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255
+    for (const cell of cells) {
+      const out = new ImageData(this.cw, this.ch), s = cell.orig.data, d = out.data
+      for (let p = 0; p < s.length; p += 4) {
+        const k = Math.min(2.2, (0.299 * s[p] + 0.587 * s[p + 1] + 0.114 * s[p + 2]) / cell.avg)
+        d[p] = Math.min(255, r * k); d[p + 1] = Math.min(255, g * k); d[p + 2] = Math.min(255, b * k); d[p + 3] = s[p + 3]
+      }
+      this.ctx.putImageData(out, cell.x, cell.y)
+    }
+    this.tex.needsUpdate = true; return true
+  }
+  reset(name) {
+    const cells = this.zones[name]; if (!cells) return
+    delete this.cur[name]; for (const c of cells) this.ctx.putImageData(c.orig, c.x, c.y); this.tex.needsUpdate = true
+  }
+  // paint every cell with a hue + its index number (find out which cell is the shirt, the hair, ...)
+  debugCells() {
+    const [gx, gy] = this.grid, x = this.ctx
+    for (let i = 0; i < gx * gy; i++) {
+      const col = i % gx, row = this.rowFlip ? gy - 1 - Math.floor(i / gx) : Math.floor(i / gx)
+      x.fillStyle = `hsl(${(i * 47) % 360},70%,55%)`; x.fillRect(col * this.cw, row * this.ch, this.cw, this.ch)
+      x.fillStyle = '#000'; x.font = `bold ${this.ch * 0.5}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i), col * this.cw + this.cw / 2, row * this.ch + this.ch / 2)
+    }
+    this.tex.needsUpdate = true
+  }
+}
+
+// ---- tint: zones first, then material-name regexps (older scenes / plain .glb) ------------------------------------
+function tintApi(THREE, mats, skinNames, zt) {
+  const pickMats = (match) => {
+    if (match === '*') return mats
     const re = match instanceof RegExp ? match : new RegExp(String(match || skinNames.join('|')), 'i')
     return mats.filter((m) => re.test(m.name || ''))
   }
+  const pickZones = (match) => {
+    if (!zt || match === '*' || match instanceof RegExp) return []
+    return String(match || skinNames.join('|')).split('|').map((s) => s.trim()).filter((s) => zt.zones[s])
+  }
   const col = (c) => (c && c.isColor ? c : new THREE.Color(c))
   return {
-    mats,
-    setTint(match, color) { pick(match).forEach((m) => m.color.copy(col(color))) },
-    lerpTint(match, from, to, u) { const a = col(from), b = col(to); pick(match).forEach((m) => m.color.copy(a).lerp(b, Math.max(0, Math.min(1, u)))) },
-    resetTint(match) { pick(match).forEach((m) => m.color.copy(m.userData.baseColor || m.color)) },
+    mats, zt,
+    setTint(match, color) { const z = pickZones(match); if (z.length) z.forEach((n) => zt.set(n, col(color))); else pickMats(match).forEach((m) => m.color.copy(col(color))) },
+    lerpTint(match, from, to, u) {
+      const a = col(from), b = col(to), k = Math.max(0, Math.min(1, u)), z = pickZones(match)
+      if (z.length) { const c = a.clone().lerp(b, k); z.forEach((n) => zt.set(n, c)) } else pickMats(match).forEach((m) => m.color.copy(a).lerp(b, k))
+    },
+    resetTint(match) { const z = pickZones(match); if (z.length) z.forEach((n) => zt.reset(n)); else pickMats(match).forEach((m) => m.color.copy(m.userData.baseColor || m.color)) },
   }
 }
 
@@ -125,61 +196,228 @@ function propFallback(THREE, kind, h) {
   normalize(THREE, g, h); return g
 }
 
-// ---- public ------------------------------------------------------------------------------------------------------
-async function loadGLB(THREE, url) {
-  if (!(await exists(url))) return null
-  return loader(THREE).loadAsync(url)
+// ---- chest logo (flag / crest / text) -> little nearest-filtered decal ---------------------------------------------
+function logoTexture(THREE, spec) {
+  const o = typeof spec === 'string' ? { kind: spec } : spec, W = 48, H = 32
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.imageSmoothingEnabled = false
+  const col = o.colors || []
+  if (o.kind === 'flag_uk') {
+    const w = 48, h = 32; x.fillStyle = '#012169'; x.fillRect(0, 0, w, h)
+    x.lineCap = 'butt'; x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke()
+    x.strokeStyle = '#c8102e'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke()
+    x.fillStyle = '#fff'; x.fillRect(w / 2 - 6, 0, 12, h); x.fillRect(0, h / 2 - 5, w, 10)
+    x.fillStyle = '#c8102e'; x.fillRect(w / 2 - 3.5, 0, 7, h); x.fillRect(0, h / 2 - 3, w, 6)
+  } else if (o.kind === 'flag_es') {
+    x.fillStyle = '#c60b1e'; x.fillRect(0, 0, W, H); x.fillStyle = '#ffc400'; x.fillRect(0, H / 4, W, H / 2)
+  } else if (o.kind === 'crest') {
+    const a = col[0] || '#0b2a5b', b = col[1] || '#d9b53a'
+    x.clearRect(0, 0, W, H); x.fillStyle = b; x.beginPath(); x.moveTo(10, 1); x.lineTo(38, 1); x.lineTo(38, 17); x.quadraticCurveTo(38, 27, 24, 31); x.quadraticCurveTo(10, 27, 10, 17); x.closePath(); x.fill()
+    x.fillStyle = a; x.beginPath(); x.moveTo(13, 4); x.lineTo(35, 4); x.lineTo(35, 17); x.quadraticCurveTo(35, 25, 24, 28); x.quadraticCurveTo(13, 25, 13, 17); x.closePath(); x.fill()
+    x.fillStyle = b; x.fillRect(22, 5, 4, 22); x.fillRect(14, 11, 20, 4); x.fillStyle = '#fff'; x.fillRect(16, 6, 4, 4); x.fillRect(28, 6, 4, 4)
+  } else {
+    x.fillStyle = o.bg || 'rgba(0,0,0,0)'; x.fillRect(0, 0, W, H); x.fillStyle = o.fg || '#fff'; x.font = `bold ${o.size || 22}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(o.text || '?', W / 2, H / 2 + 1)
+  }
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace
+  return { tex: t, aspect: W / H }
 }
 
-export async function loadCharacter(THREE, id, registry) {
-  const def = registry.characters?.[id]
-  if (!def) throw new Error(`ps2Characters.json has no character "${id}"`)
+// ---- anchors: where the head / eyes / chest are, measured from the meshes (works for any rig) --------------------------
+function measure(THREE, root, eyeLine = 0.44) {
+  root.updateMatrixWorld(true)
+  let head = null, body = null
+  root.traverse((o) => { if (!o.isMesh) return; if (!head && /head|face/i.test(o.name)) head = o; else if (!body && /body|torso|chest/i.test(o.name)) body = o })
+  const whole = new THREE.Box3().setFromObject(root, true), wh = whole.max.y - whole.min.y
+  const hb = head ? new THREE.Box3().setFromObject(head, true) : new THREE.Box3(new THREE.Vector3(whole.min.x * 0.2, whole.max.y - wh * 0.14, whole.min.z * 0.2), whole.max.clone().multiply(new THREE.Vector3(0.2, 1, 0.2)))
+  const bb = body ? new THREE.Box3().setFromObject(body, true) : new THREE.Box3(new THREE.Vector3(whole.min.x * 0.5, whole.min.y + wh * 0.4, whole.min.z * 0.5), new THREE.Vector3(whole.max.x * 0.5, whole.min.y + wh * 0.78, whole.max.z * 0.5))
+  const hs = hb.getSize(new THREE.Vector3()), hc = hb.getCenter(new THREE.Vector3()), bs = bb.getSize(new THREE.Vector3()), bc = bb.getCenter(new THREE.Vector3())
+  const V = (x, y, z) => new THREE.Vector3(x, y, z)
+  return {
+    headW: hs.x, headH: hs.y, bodyW: bs.x,
+    eyes: V(hc.x, hb.min.y + hs.y * eyeLine, hb.max.z), top: V(hc.x, hb.max.y, hc.z), mouth: V(hc.x, hb.min.y + hs.y * 0.3, hb.max.z), neck: V(hc.x, hb.min.y + hs.y * 0.05, hc.z),
+    chest: V(bc.x, bb.min.y + bs.y * 0.62, bb.max.z), chestZ: bb.max.z, center: V(bc.x, bc.y, bc.z),
+  }
+}
+
+// stick `obj` to a bone. world-aligned when an anchor point is given (props keep their authored orientation relative to the
+// character as it stands in the bind pose); otherwise it takes the bone's own axes (hand slots are authored that way).
+function mount(THREE, bone, obj, { at, unit = 1, off = [0, 0, 0], rot = [0, 0, 0] }) {
+  const holder = new THREE.Group(); holder.name = 'ps2-attach'
+  bone.updateWorldMatrix(true, false)
+  const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3(); bone.matrixWorld.decompose(wp, wq, ws)
+  const R = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot))
+  if (at) {
+    const tgt = at.clone().add(new THREE.Vector3(...off).multiplyScalar(unit))
+    holder.position.copy(bone.worldToLocal(tgt)); holder.quaternion.copy(wq).invert().multiply(R)
+  } else { holder.position.set(...off).multiplyScalar(unit / ws.x); holder.quaternion.copy(R) }
+  holder.scale.setScalar(unit / ws.x); holder.add(obj); bone.add(holder)
+  return holder
+}
+
+// run fn() with the skeleton in frame 0 of the idle clip, then put every bone back. Hand props are mounted from this pose so a mug is
+// upright (and a clipboard faces the camera) while the character stands at rest, whatever the rig's own hand axes are.
+function withIdlePose(THREE, root, clip, fn) {
+  if (!clip) return fn()
+  const saved = []; root.traverse((o) => { if (o.isBone) saved.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]) })
+  const mixer = new THREE.AnimationMixer(root), act = mixer.clipAction(clip); act.play(); act.time = 0; mixer.update(0); root.updateMatrixWorld(true)
+  try { return fn() } finally {
+    mixer.stopAllAction(); mixer.uncacheRoot(root)
+    for (const [o, p, q, sc] of saved) { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(sc) }
+    root.updateMatrixWorld(true)
+  }
+}
+
+// ---- public ------------------------------------------------------------------------------------------------------
+const gltfCache = new Map()
+function loadGLB(THREE, url) {
+  if (!gltfCache.has(url)) gltfCache.set(url, (async () => ((await exists(url)) ? loader(THREE).loadAsync(url) : null))())
+  return gltfCache.get(url)
+}
+
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v)
+const merge = (...xs) => xs.reduce((a, b) => { if (!isObj(b)) return a; for (const [k, v] of Object.entries(b)) if (v !== undefined) a[k] = isObj(v) && isObj(a[k]) ? merge(a[k], v) : v; return a }, {})
+
+// registry character + archetype + the scene's cast entry -> one definition
+export function resolveCharacter(registry, id, cast = {}) {
+  const def = registry.characters?.[id] || {}
+  const baseId = cast.base || def.base
+  const arch = baseId ? registry.archetypes?.[baseId] : null
+  if (baseId && !arch) throw new Error(`ps2Characters.json has no archetype "${baseId}" (character "${id}")`)
+  if (!arch && !def.modelPath) throw new Error(`ps2Characters.json has no character "${id}" and the scene gives no "base" archetype for it`)
+  const out = merge({}, registry.defaults, arch, def, { targetHeight: cast.targetHeight, fallbackColor: cast.fallbackColor, voice: cast.voice })
+  out.baseId = baseId || null
+  out.outfit = merge({}, arch?.outfit, def.outfit, cast.outfit, cast.colors ? { colors: cast.colors } : null, cast.logo ? { logo: cast.logo } : null)
+  out.attach = [...(cast.attach ?? def.attach ?? arch?.attach ?? [])]
+  return out
+}
+
+async function sharedClips(THREE, registry) {
+  const out = {}
+  for (const url of registry.sharedAnimations || []) {
+    let g = null; try { g = await loadGLB(THREE, url) } catch (e) { console.warn(`[ps2] bad shared animation file ${url}: ${e.message}`) }
+    if (!g) { console.warn(`[ps2] shared animation file missing: ${url}`); continue }
+    for (const c of g.animations || []) out[c.name] = c
+  }
+  return out
+}
+
+const pickClip = (pools, names) => {
+  const list = [].concat(names || []).filter(Boolean)
+  const all = pools.flatMap((p) => Object.keys(p).map((k) => [k, p[k]]))
+  for (const n of list) { const h = all.find(([k]) => k === n) || all.find(([k]) => k.toLowerCase() === String(n).toLowerCase()); if (h) return h[1] }
+  for (const n of list) { const h = all.find(([k]) => k.toLowerCase().includes(String(n).toLowerCase())); if (h) return h[1] }
+  return null
+}
+
+export async function loadCharacter(THREE, id, registry, cast = {}) {
+  const def = resolveCharacter(registry, id, cast)
   const height = def.targetHeight || registry.defaults?.targetHeight || 1.75
+  const outfit = def.outfit || {}
   const root = new THREE.Group(); root.name = `char:${id}`
-  let clips = {}, fallback = false, mats = []
+  let own = {}, fallback = false, mats = [], zt = null, model = null
   let gltf = null
   try { gltf = await loadGLB(THREE, def.modelPath) } catch (e) { console.warn(`[ps2] ${id}: could not read ${def.modelPath}: ${e.message}`) }
   if (gltf) {
-    const model = SkeletonUtils.clone(gltf.scene); root.add(model)
-    for (const c of gltf.animations || []) clips[c.name] = c
+    model = SkeletonUtils.clone(gltf.scene); root.add(model)
+    for (const c of gltf.animations || []) own[c.name] = c
+    // props/weapons/capes baked into the rig (unskinned meshes) and anything in outfit.hide leave; outfit.show brings some back
+    const hide = outfit.hide ? new RegExp(outfit.hide, 'i') : null, show = outfit.show ? new RegExp(outfit.show, 'i') : null
+    const drop = []
+    model.traverse((o) => {
+      if (!o.isMesh) return
+      const strip = (def.hideUnskinned !== false && !o.isSkinnedMesh) || (hide && hide.test(o.name))
+      if (strip && !(show && show.test(o.name))) drop.push(o)
+    })
+    drop.forEach((o) => o.parent.remove(o))
     mats = applyPS2(THREE, model)
+    // zones -> per-actor atlas copy
+    const atlas = mats.find((m) => m.map?.image)
+    if (def.zones && atlas) {
+      zt = new ZoneTexture(THREE, atlas.map, def.zones, def.atlasGrid || [8, 4], !!def.atlasRowFlip)
+      // GLTFLoader makes one Texture per use of the same png, so every mapped material of this rig gets the per-actor copy
+      for (const m of mats) if (m.map && m.map.image && m.map.image.width === atlas.map.image.width && m.map.image.height === atlas.map.image.height) m.map = zt.tex
+      if (outfit.debug === 'cells') zt.debugCells()
+      for (const [zone, color] of Object.entries(outfit.colors || {})) if (!zt.set(zone, color)) console.warn(`[ps2] ${id}: outfit colour "${zone}" is not a zone of ${def.baseId || def.modelPath} (zones: ${Object.keys(zt.zones).join(', ')})`)
+    }
     normalize(THREE, root, height)
     const bb = new THREE.Box3().setFromObject(root, true), sz = bb.getSize(new THREE.Vector3())
-    console.log(`[ps2] ${id}: loaded ${def.modelPath} -> ${sz.y.toFixed(2)} m tall (${sz.x.toFixed(2)} x ${sz.z.toFixed(2)}), feet y=${bb.min.y.toFixed(3)}, ${mats.length} materials, clips: ${Object.keys(clips).join(', ') || 'none'}`)
+    console.log(`[ps2] ${id}: ${def.baseId ? `base ${def.baseId} (` : '('}${def.modelPath}) -> ${sz.y.toFixed(2)} m tall, feet y=${bb.min.y.toFixed(3)}, ${mats.length} materials, ${zt ? `zones ${Object.keys(zt.zones).join('/')}` : 'no zones'}, ${Object.keys(own).length} embedded clips`)
   } else {
     fallback = true
     console.warn(`[ps2] MISSING MODEL for "${id}". Expected file: ${def.modelPath}  (served from the animation-styles folder; loading a mannequin instead)`)
     root.add(makeMannequin(THREE, def.fallbackColor, height)); mats = applyPS2(THREE, root)
   }
-  // external clips (Mixamo "without skin" fbx->glb): each file's first clip is registered under the logical name given
+  // clips: own + legacy per-character files + the shared library (retargeted by bone role, see ps2Rig.js)
   for (const [logical, file] of Object.entries(def.animationFiles || {})) {
     try {
       const g = await loadGLB(THREE, file)
       if (!g) { console.warn(`[ps2] ${id}: animation file missing: ${file} (for "${logical}")`); continue }
-      if (g.animations?.[0]) clips[`file:${logical}`] = g.animations[0]
+      if (g.animations?.[0]) own[`file:${logical}`] = retargetClip(THREE, g.animations[0], root)
     } catch (e) { console.warn(`[ps2] ${id}: bad animation file ${file}: ${e.message}`) }
   }
-  // logical -> clip (embedded name, 'file:logical', or case-insensitive fuzzy match)
-  const logical = {}, lacking = []
-  for (const [name, clipName] of Object.entries(def.animations || {})) {
-    if (!clipName) continue
-    const keys = Object.keys(clips)
-    const hit = clips[`file:${name}`] || clips[clipName] || clips[keys.find((k) => k.toLowerCase() === String(clipName).toLowerCase())]
-      || clips[keys.find((k) => k.toLowerCase().includes(String(clipName).toLowerCase()))]
-    if (hit) logical[name] = hit
-    else lacking.push(`${name}="${clipName}"`)
+  const shared = await sharedClips(THREE, registry)
+  const spec = merge({}, registry.animMap, Object.fromEntries(Object.entries(def.animations || {}).map(([k, v]) => [k, v === null ? null : (isObj(v) ? v : { clip: v })])))
+  const logical = {}, proc = {}, lacking = []
+  for (const [name, s0] of Object.entries(spec)) {
+    if (!s0) continue
+    const s = typeof s0 === 'string' || Array.isArray(s0) ? { clip: s0 } : s0
+    let hit = own[`file:${name}`] || pickClip([own], s.clip) || pickClip([shared], s.clip), usedBase = false
+    if (!hit && s.base) { hit = pickClip([own], s.base) || pickClip([shared], s.base); usedBase = !!hit }
+    if (hit && s.proc && (usedBase || s.always)) proc[name] = s.proc
+    if (!hit && s.proc) proc[name] = s.proc
+    if (hit) logical[name] = own[hit.name] === hit || hit.userData?.retargeted ? hit : retargetClip(THREE, hit, root)
+    else if (!s.proc) lacking.push(name)
   }
-  if (lacking.length && !fallback) console.warn(`[ps2] ${id}: ${def.modelPath} has no clip for ${lacking.join(', ')} (those fall back to idle + procedural motion). Clips found: ${Object.keys(clips).join(', ') || '(none)'}`)
-  return { id, def, root, clips, logical, fallback, height, ...tintApi(THREE, mats, def.skinMaterials || ['skin']) }
+  if (lacking.length && !fallback) console.warn(`[ps2] ${id}: no clip for ${lacking.join(', ')} (idle + procedural motion stands in). Clips found: ${[...Object.keys(own), ...Object.keys(shared)].slice(0, 12).join(', ') || '(none)'}…`)
+
+  console.log(`[ps2] ${id}: logical ${Object.entries(logical).map(([k, c]) => `${k}=${c.name}(${c.tracks.length}tr)`).join(' ')} | proc ${Object.entries(proc).map(([k, v]) => `${k}:${v}`).join(' ')} | maps ${[...new Set(mats.map((m) => m.map?.uuid?.slice(0, 4)))].join(',')}`)
+  const bones = findBones(root)
+  const ch = { id, def, root, clips: { ...shared, ...own }, logical, proc, fallback, height, bones, attached: [], ...tintApi(THREE, mats, def.skinMaterials || ['skin'], zt) }
+  ch.anchors = measure(THREE, root, def.eyeLine)
+  // the camera framing assumes a ~0.25 m realistic head; stylised rigs with big heads need the camera pulled back (and aimed at the head, not the hair)
+  ch.camScale = Math.max(1, ch.anchors.headH / 0.4); ch.headY = ch.anchors.top.y - ch.anchors.headH / 2
+  { const a = ch.anchors; console.log(`[ps2] ${id}: head ${a.headW.toFixed(3)} x ${a.headH.toFixed(3)} m, body ${a.bodyW.toFixed(3)} m, eyes y=${a.eyes.y.toFixed(2)}, top y=${a.top.y.toFixed(2)}, chest y=${a.chest.y.toFixed(2)}`) }
+
+  // ---- attach: props stuck to the skeleton -----------------------------------------------------------------------------
+  ch.attachProp = (spec) => {
+    const o = typeof spec === 'string' ? { prop: spec } : spec, lib = LIB[o.prop]
+    if (!lib) { console.warn(`[ps2] ${id}: attach: unknown prop "${o.prop}" (have: ${propNames().join(', ')})`); return null }
+    const A = lib.attach || {}, boneWant = o.bone || A.bone || 'head', anchorName = o.anchor ?? A.anchor
+    const hit = resolveBoneName(bones, boneWant)
+    if (!hit) { console.warn(`[ps2] ${id}: attach "${o.prop}": no "${boneWant}" bone in this rig (found: ${Object.keys(bones).join(', ')})`); return null }
+    const a = ch.anchors, fix = lib.kind === 'hand' ? (def.attachFix?.hand || {}) : {}
+    // props are authored for a 0.24 m wide head (ears and hair included) and a 1.75 m body: rescale to this rig's head / body / height
+    const unit = (lib.kind === 'head' ? a.headW / 0.24 : lib.kind === 'body' ? a.bodyW / 0.36 : 2.6 * height / 1.75) * (o.scale || A.scale || 1)
+    const off = (o.off || A.off || [0, 0, 0]).map((v, i) => v + (fix.off?.[i] || 0)), rot = o.rot || A.rot || fix.rot || [0, 0, 0]
+    const obj = makeProp(THREE, o.prop)
+    const holder = lib.kind === 'hand' && !anchorName
+      ? withIdlePose(THREE, root, logical.idle, () => mount(THREE, hit.bone, obj, { at: hit.bone.getWorldPosition(new THREE.Vector3()), unit, off, rot }))
+      : mount(THREE, hit.bone, obj, { at: anchorName ? a[anchorName] : null, unit, off, rot })
+    ch.attached.push({ prop: o.prop, bone: hit.bone.name, holder }); return holder
+  }
+  for (const s of def.attach || []) if (!fallback || bones.head) ch.attachProp(s)
+
+  // ---- logo on the chest -----------------------------------------------------------------------------------------------
+  if (outfit.logo && bones.chest) {
+    const L = typeof outfit.logo === 'string' ? { kind: outfit.logo } : outfit.logo, { tex, aspect } = logoTexture(THREE, L)
+    const w = (L.size || 0.2) * (ch.anchors.bodyW / 0.4), plane = new THREE.Mesh(new THREE.PlaneGeometry(w, w / aspect), new THREE.MeshPhongMaterial({ map: tex, alphaTest: 0.5, shininess: 6, specular: 0x0c0c0c, side: THREE.DoubleSide }))
+    const at = ch.anchors.chest.clone(); at.z = ch.anchors.chestZ + 0.006; at.y += (L.dy || 0) * height; at.x += (L.dx || 0) * height
+    const un = new THREE.Group(); un.add(plane)
+    const bone = bones.chest; bone.updateWorldMatrix(true, false)
+    const wq = new THREE.Quaternion(), ws = new THREE.Vector3(); bone.matrixWorld.decompose(new THREE.Vector3(), wq, ws)
+    un.position.copy(bone.worldToLocal(at)); un.quaternion.copy(wq).invert(); un.scale.setScalar(1 / ws.x); bone.add(un); ch.logo = un
+  }
+  return ch
 }
 
-export async function loadProp(THREE, id, registry) {
-  const def = registry.props?.[id]
-  if (!def) throw new Error(`ps2Characters.json has no prop "${id}"`)
+export async function loadProp(THREE, id, registry, opts = {}) {
+  const def = registry.props?.[id] || {}
   const root = new THREE.Group(); root.name = `prop:${id}`
-  let gltf = null
-  try { gltf = await loadGLB(THREE, def.modelPath) } catch (e) { console.warn(`[ps2] prop ${id}: ${e.message}`) }
+  const libName = opts.prop || (def.builder && LIB[def.builder] ? def.builder : (LIB[id] ? id : null))
+  let gltf = null, fallback = false
+  if (!opts.prop && def.modelPath) { try { gltf = await loadGLB(THREE, def.modelPath) } catch (e) { console.warn(`[ps2] prop ${id}: ${e.message}`) } }
   if (gltf) { const m = SkeletonUtils.clone(gltf.scene); root.add(m); applyPS2(THREE, m); normalize(THREE, root, def.targetHeight || 0.3) }
-  else { console.warn(`[ps2] MISSING PROP "${id}". Expected file: ${def.modelPath} (procedural stand-in used)`); root.add(propFallback(THREE, def.fallback || id, def.targetHeight || 0.3)); applyPS2(THREE, root) }
-  return { id, def, root, fallback: !gltf }
+  else if (libName) { root.add(makeProp(THREE, libName)); if (opts.height || def.height) normalize(THREE, root, opts.height || def.height) }
+  else { fallback = true; console.warn(`[ps2] MISSING PROP "${id}". Expected file: ${def.modelPath} (procedural stand-in used)`); root.add(propFallback(THREE, def.fallback || id, def.targetHeight || 0.3)); applyPS2(THREE, root) }
+  if (opts.scale) root.scale.setScalar(opts.scale)
+  return { id, def, root, fallback }
 }

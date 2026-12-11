@@ -7,7 +7,7 @@
 //
 // three.js sanitises node names (strips . : / [ ]), so "upperarm.l" arrives as "upperarml": the matcher works on that form too.
 
-const canonName = (n) => String(n || '').toLowerCase().replace(/^mixamorig/, '').replace(/[^a-z0-9]/g, '')
+const canonName = (n) => String(n || '').toLowerCase().replace(/^mixamorig\d*/, '')   // Mixamo also numbers the prefix when several rigs share a Blender session ("mixamorig9:Hips").replace(/[^a-z0-9]/g, '')
 
 // role words, longest first so "upperarm" wins over "arm", "handslot" over "hand"
 const ROLES = [
@@ -30,6 +30,8 @@ export function roleOf(name) {
   else if ((m = c.match(/^(.+?)(left|right)$/))) { side = m[2] === 'left' ? 'L' : 'R'; c = m[1] }
   else if ((m = c.match(/^(.+?)([lr])$/)) && ROLES.some(([w]) => m[1] === w)) { side = m[2] === 'l' ? 'L' : 'R'; c = m[1] }
   else if ((m = c.match(/^([lr])(.+)$/)) && ROLES.some(([w]) => m[2] === w)) { side = m[1] === 'l' ? 'L' : 'R'; c = m[2] }
+  // Mixamo: "UpLeg" is the thigh and a bare "Leg" is the shin (every other rig calls the bare word the whole leg)
+  if (c === 'leg' && /^mixamorig/i.test(String(name || ''))) return { role: 'shin', side, c }
   const hit = ROLES.find(([w]) => c === w)
   return hit ? { role: hit[1], side, c } : null
 }
@@ -81,7 +83,14 @@ export function retargetClip(THREE, clip, root) {
     if (!target) { const r = roleOf(node); if (r) target = byKey.get(`${r.role}.${r.side || ''}`) }
     if (!target) continue
     if (prop === 'position' && !(roleOf(target.name)?.role === 'hips' || roleOf(node)?.role === 'hips')) continue
-    const t = tr.clone(); t.name = `${target.name}.${prop}`; out.push(t)
+    const t = tr.clone(); t.name = `${target.name}.${prop}`
+    if (prop === 'position' && t.values.length >= 3) {
+      // the clip was made for a skeleton of another size (Mixamo cm-sized rigs differ by 2x between characters): scale the hips travel by the
+      // ratio between this rig's rest hips position and the clip's first sample, so the pelvis stays at the right height
+      const a = target.position.length(), b = Math.hypot(t.values[0], t.values[1], t.values[2])
+      if (a > 1e-6 && b > 1e-6 && Math.abs(a / b - 1) > 0.03) { const k = a / b; for (let i = 0; i < t.values.length; i++) t.values[i] *= k }
+    }
+    out.push(t)
   }
   void bones
   return new THREE.AnimationClip(clip.name, clip.duration, out)

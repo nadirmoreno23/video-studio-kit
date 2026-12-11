@@ -43,7 +43,7 @@ for (const id of ids) {
   console.log(`  ${tag(has(def.modelPath))} ${id}${baseId ? `  <- ${baseId}` : ''}  ${def.modelPath}  height ${p.targetHeight || def.targetHeight || reg.defaults.targetHeight}`)
   if (!has(def.modelPath)) problems++
   const outfit = { ...(arch?.outfit || {}), ...(c.outfit || {}), ...(p.outfit || {}) }, colors = { ...(outfit.colors || {}), ...(p.colors || {}) }
-  const zones = Object.keys(def.zones || {})
+  const zones = Object.keys({ ...(def.materials || {}), ...(def.zones || {}) })
   for (const z of Object.keys(colors)) if (!zones.includes(z)) console.log(`           ${bad('!')} outfit colour "${z}" is not a zone of this actor (zones: ${zones.join(', ') || 'none'})`)
   if (Object.keys(colors).length) console.log(`           outfit: ${Object.entries(colors).map(([k, v]) => `${k} ${v}`).join('  ')}`)
   if (outfit.logo) { const k = typeof outfit.logo === 'string' ? outfit.logo : outfit.logo.kind; console.log(`           logo: ${k} ${LOGOS.includes(k) ? '' : bad('(unknown kind; use ' + LOGOS.join('/') + ')')}`) }

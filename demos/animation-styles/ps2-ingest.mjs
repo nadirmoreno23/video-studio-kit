@@ -33,18 +33,28 @@ function findBlender() {
   return null
 }
 const BLENDER_PY = (draco) => `
-import bpy, sys
-src, dst = sys.argv[sys.argv.index('--') + 1:][:2]
+import bpy, sys, os
+src, dst, tex, prefix = sys.argv[sys.argv.index('--') + 1:][:4]
+tex = int(tex)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=src, automatic_bone_orientation=True, use_anim=True)
+# textures: PS2 look, nearest-filtered, so 4K maps are wasted: shrink to at most tex px
+for img in bpy.data.images:
+    if img.size[0] > tex or img.size[1] > tex:
+        img.scale(min(img.size[0], tex), min(img.size[1], tex))
+# animation-only files (Mixamo 'without skin'): every clip is called 'mixamo.com', so name it after the file
+if not any(o.type == 'MESH' for o in bpy.data.objects):
+    stem = os.path.splitext(os.path.basename(src))[0]
+    for i, a in enumerate(bpy.data.actions):
+        a.name = prefix + stem + ('' if i == 0 else '_' + str(i))
 bpy.ops.export_scene.gltf(filepath=dst, export_format='GLB', export_apply=True, export_animations=True, export_skins=True,
   export_image_format='AUTO', export_yup=True, export_draco_mesh_compression_enable=${draco ? 'True' : 'False'})
 `
-function fbxToGlb(src, dst, draco) {
+function fbxToGlb(src, dst, draco) {   // texture size and clip-name prefix come from --tex (512) and --clip-prefix ('')
   const bl = findBlender()
   if (!bl) return { ok: false, why: 'Blender not found. Install it (https://www.blender.org) or set BLENDER=/path/to/blender, then run this again. The .fbx stays in the inbox.' }
   const py = path.join(os.tmpdir(), `ps2-fbx2glb-${process.pid}.py`); fs.writeFileSync(py, BLENDER_PY(draco))
-  const r = cp.spawnSync(bl, ['-b', '--factory-startup', '--python', py, '--', src, dst], { encoding: 'utf8' }); fs.rmSync(py, { force: true })
+  const r = cp.spawnSync(bl, ['-b', '--factory-startup', '--python', py, '--', src, dst, opt('tex') || '512', opt('clip-prefix') || ''], { encoding: 'utf8' }); fs.rmSync(py, { force: true })
   if (r.status !== 0 || !fs.existsSync(dst)) return { ok: false, why: `Blender failed:\n${(r.stderr || r.stdout || '').split('\n').slice(-12).join('\n')}` }
   return { ok: true }
 }
@@ -107,7 +117,7 @@ for (const f of files) {
     const skinMats = info.materials.filter((m) => /skin|body|face|head/i.test(m))
     reg.archetypes[name] = {
       label: `ingested ${new Date().toISOString().slice(0, 10)} from ${f}`, source: f, modelPath: mp, targetHeight: 1.75,
-      skinMaterials: skinMats.length ? skinMats : ['skin'], zones: reg.archetypes[name]?.zones,
+      skinMaterials: skinMats.length ? skinMats : ['skin'], zones: flag('keep-zones') ? reg.archetypes[name]?.zones : undefined,   // atlas cells only make sense for the model they were made for
     }
     if (!reg.archetypes[name].zones) delete reg.archetypes[name].zones
     say(`  archetype "${name}" added. Use it in a scene:  "cast": { "someone": { "base": "${name}", "outfit": { ... }, "attach": [ ... ] } }`)

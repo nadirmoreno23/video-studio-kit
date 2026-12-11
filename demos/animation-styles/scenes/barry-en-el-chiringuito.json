@@ -15,8 +15,7 @@
           "hair": "#e9c25a",
           "shirt": "#f6f6f6",
           "pants": "#2a5fc0",
-          "shoes": "#e8e8e8",
-          "belt": "#7a5434"
+          "shoes": "#e8e8e8"
         },
         "logo": {
           "kind": "flag_uk",
@@ -41,9 +40,6 @@
       "face": "barry",
       "outfit": {
         "colors": {
-          "shirt": "#e9e3d4",
-          "trim": "#cfc6b0",
-          "belt": "#2d2a28",
           "hair": "#8a8a8a"
         }
       },

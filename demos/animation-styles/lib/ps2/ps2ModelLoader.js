@@ -134,8 +134,34 @@ class ZoneTexture {
   }
 }
 
+// ---- material zones: textured rigs (Mixamo) with one material per garment. archetype.materials = { skin: "Body", shirt: "Top", ... } (regex per zone).
+// A zone colour replaces the texture's hue but keeps its detail: the map is turned into a neutral grey shading map once, and the colour multiplies it.
+function neutralMap(THREE, m) {
+  if (m.userData.neutral) return m.userData.neutral
+  const img = m.map?.image; if (!img) return null
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0)
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data
+  let sum = 0, n = 0
+  for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 8) { sum += 0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]; n++ }
+  const mean = sum / Math.max(1, n) || 1
+  for (let i = 0; i < p.length; i += 4) { const l = (0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2]) / mean * 204; p[i] = p[i + 1] = p[i + 2] = Math.min(255, l) }
+  x.putImageData(d, 0, 0)
+  const t = new THREE.CanvasTexture(c); const o = m.map
+  t.flipY = o.flipY; t.wrapS = o.wrapS; t.wrapT = o.wrapT; t.colorSpace = o.colorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.anisotropy = 1
+  m.userData.origMap = m.map; m.userData.neutral = t; return t
+}
+function materialZones(mats, table) {
+  const out = {}
+  for (const [zone, rx] of Object.entries(table || {})) { const re = new RegExp(rx, 'i'), hit = mats.filter((m) => re.test(m.name || '')); if (hit.length) out[zone] = hit }
+  return out
+}
+
 // ---- tint: zones first, then material-name regexps (older scenes / plain .glb) ------------------------------------
-function tintApi(THREE, mats, skinNames, zt) {
+function tintApi(THREE, mats, skinNames, zt, mz = {}) {
+  const pickMZ = (match) => (match === '*' || match instanceof RegExp ? [] : String(match || skinNames.join('|')).split('|').map((q) => q.trim()).filter((q) => mz[q]))
+  const mzSet = (names, color) => names.forEach((n) => mz[n].forEach((m) => { const t = neutralMap(THREE, m); if (t) m.map = t; m.color.copy(color).multiplyScalar(1 / 0.8); m.needsUpdate = true }))
+  const mzReset = (names) => names.forEach((n) => mz[n].forEach((m) => { if (m.userData.origMap) m.map = m.userData.origMap; m.color.set(0xffffff); m.needsUpdate = true }))
   const pickMats = (match) => {
     if (match === '*') return mats
     const re = match instanceof RegExp ? match : new RegExp(String(match || skinNames.join('|')), 'i')
@@ -148,12 +174,14 @@ function tintApi(THREE, mats, skinNames, zt) {
   const col = (c) => (c && c.isColor ? c : new THREE.Color(c))
   return {
     mats, zt,
-    setTint(match, color) { const z = pickZones(match); if (z.length) z.forEach((n) => zt.set(n, col(color))); else pickMats(match).forEach((m) => m.color.copy(col(color))) },
+    mz,
+    setTint(match, color) { const q = pickMZ(match); if (q.length) return mzSet(q, col(color)); const z = pickZones(match); if (z.length) z.forEach((n) => zt.set(n, col(color))); else pickMats(match).forEach((m) => m.color.copy(col(color))) },
     lerpTint(match, from, to, u) {
-      const a = col(from), b = col(to), k = Math.max(0, Math.min(1, u)), z = pickZones(match)
+      const a = col(from), b = col(to), k = Math.max(0, Math.min(1, u)), q = pickMZ(match), z = pickZones(match)
+      if (q.length) return mzSet(q, a.clone().lerp(b, k))
       if (z.length) { const c = a.clone().lerp(b, k); z.forEach((n) => zt.set(n, c)) } else pickMats(match).forEach((m) => m.color.copy(a).lerp(b, k))
     },
-    resetTint(match) { const z = pickZones(match); if (z.length) z.forEach((n) => zt.reset(n)); else pickMats(match).forEach((m) => m.color.copy(m.userData.baseColor || m.color)) },
+    resetTint(match) { const q = pickMZ(match); if (q.length) return mzReset(q); const z = pickZones(match); if (z.length) z.forEach((n) => zt.reset(n)); else pickMats(match).forEach((m) => m.color.copy(m.userData.baseColor || m.color)) },
   }
 }
 
@@ -231,9 +259,14 @@ function measure(THREE, root, eyeLine = 0.44) {
   const bb = body ? new THREE.Box3().setFromObject(body, true) : new THREE.Box3(new THREE.Vector3(whole.min.x * 0.5, whole.min.y + wh * 0.4, whole.min.z * 0.5), new THREE.Vector3(whole.max.x * 0.5, whole.min.y + wh * 0.78, whole.max.z * 0.5))
   const hs = hb.getSize(new THREE.Vector3()), hc = hb.getCenter(new THREE.Vector3()), bs = bb.getSize(new THREE.Vector3()), bc = bb.getCenter(new THREE.Vector3())
   const V = (x, y, z) => new THREE.Vector3(x, y, z)
+  // rigs measured in a T-pose (Mixamo) have their arms inside the "body" and "head" boxes: fall back to human proportions when the width is implausible
+  // without a head mesh the box has no real depth: put the face front at the head bone plus about 0.42 head heights
+  const hbone = findBones(root).head, hp = hbone ? hbone.getWorldPosition(new THREE.Vector3()) : null
+  const faceZ = head ? hb.max.z : hp ? hp.z + hs.y * 0.42 : hb.max.z, faceX = !head && hp ? hp.x : hc.x
+  const headW = hs.x > hs.y * 0.95 ? hs.y * 0.75 : hs.x, bodyW = bs.x > wh * 0.3 ? wh * 0.22 : bs.x
   return {
-    headW: hs.x, headH: hs.y, bodyW: bs.x,
-    eyes: V(hc.x, hb.min.y + hs.y * eyeLine, hb.max.z), top: V(hc.x, hb.max.y, hc.z), mouth: V(hc.x, hb.min.y + hs.y * 0.3, hb.max.z), neck: V(hc.x, hb.min.y + hs.y * 0.05, hc.z),
+    headW, headH: hs.y, bodyW,
+    eyes: V(faceX, hb.min.y + hs.y * eyeLine, faceZ), top: V(faceX, hb.max.y, !head && hp ? hp.z : hc.z), mouth: V(faceX, hb.min.y + hs.y * 0.3, faceZ), neck: V(hc.x, hb.min.y + hs.y * 0.05, hc.z),
     chest: V(bc.x, bb.min.y + bs.y * 0.62, bb.max.z), chestZ: bb.max.z, center: V(bc.x, bc.y, bc.z),
   }
 }
@@ -313,7 +346,7 @@ export async function loadCharacter(THREE, id, registry, cast = {}) {
   const height = def.targetHeight || registry.defaults?.targetHeight || 1.75
   const outfit = def.outfit || {}
   const root = new THREE.Group(); root.name = `char:${id}`
-  let own = {}, fallback = false, mats = [], zt = null, model = null
+  let own = {}, fallback = false, mats = [], zt = null, mz = {}, model = null
   let gltf = null
   try { gltf = await loadGLB(THREE, def.modelPath) } catch (e) { console.warn(`[ps2] ${id}: could not read ${def.modelPath}: ${e.message}`) }
   if (gltf) {
@@ -337,6 +370,10 @@ export async function loadCharacter(THREE, id, registry, cast = {}) {
       for (const m of mats) if (m.map && m.map.image && m.map.image.width === atlas.map.image.width && m.map.image.height === atlas.map.image.height) m.map = zt.tex
       if (outfit.debug === 'cells') zt.debugCells()
       for (const [zone, color] of Object.entries(outfit.colors || {})) if (!zt.set(zone, color)) console.warn(`[ps2] ${id}: outfit colour "${zone}" is not a zone of ${def.baseId || def.modelPath} (zones: ${Object.keys(zt.zones).join(', ')})`)
+    }
+    if (!zt && def.materials) {
+      mz = materialZones(mats, def.materials)
+      for (const [zone, color] of Object.entries(outfit.colors || {})) { if (!mz[zone]) { console.warn(`[ps2] ${id}: outfit colour "${zone}" has no material in ${def.baseId || def.modelPath} (zones: ${Object.keys(mz).join(', ') || 'none'})`); continue } mz[zone].forEach((m) => { const t = neutralMap(THREE, m); if (t) m.map = t; m.color.set(color).multiplyScalar(1 / 0.8) }) }
     }
     normalize(THREE, root, height)
     const bb = new THREE.Box3().setFromObject(root, true), sz = bb.getSize(new THREE.Vector3())
@@ -371,7 +408,7 @@ export async function loadCharacter(THREE, id, registry, cast = {}) {
 
   console.log(`[ps2] ${id}: logical ${Object.entries(logical).map(([k, c]) => `${k}=${c.name}(${c.tracks.length}tr)`).join(' ')} | proc ${Object.entries(proc).map(([k, v]) => `${k}:${v}`).join(' ')} | maps ${[...new Set(mats.map((m) => m.map?.uuid?.slice(0, 4)))].join(',')}`)
   const bones = findBones(root)
-  const ch = { id, def, root, clips: { ...shared, ...own }, logical, proc, fallback, height, bones, attached: [], ...tintApi(THREE, mats, def.skinMaterials || ['skin'], zt) }
+  const ch = { id, def, root, clips: { ...shared, ...own }, logical, proc, fallback, height, bones, attached: [], ...tintApi(THREE, mats, def.skinMaterials || ['skin'], zt, mz) }
   ch.anchors = measure(THREE, root, def.eyeLine)
   // the camera framing assumes a ~0.25 m realistic head; stylised rigs with big heads need the camera pulled back (and aimed at the head, not the hair)
   ch.camScale = Math.max(1, ch.anchors.headH / 0.4); ch.headY = ch.anchors.top.y - ch.anchors.headH / 2
@@ -386,7 +423,7 @@ export async function loadCharacter(THREE, id, registry, cast = {}) {
     if (!hit) { console.warn(`[ps2] ${id}: attach "${o.prop}": no "${boneWant}" bone in this rig (found: ${Object.keys(bones).join(', ')})`); return null }
     const a = ch.anchors, fix = lib.kind === 'hand' ? (def.attachFix?.hand || {}) : {}
     // props are authored for a 0.24 m wide head (ears and hair included) and a 1.75 m body: rescale to this rig's head / body / height
-    const unit = (lib.kind === 'head' ? a.headW / 0.24 : lib.kind === 'body' ? a.bodyW / 0.36 : 2.6 * height / 1.75) * (o.scale || A.scale || 1)
+    const unit = (lib.kind === 'head' ? a.headW / 0.24 : lib.kind === 'body' ? a.bodyW / 0.36 : (a.headH / height > 0.3 ? 2.6 : 1.7) * height / 1.75) * (o.scale || A.scale || 1)
     const off = (o.off || A.off || [0, 0, 0]).map((v, i) => v + (fix.off?.[i] || 0)), rot = o.rot || A.rot || fix.rot || [0, 0, 0]
     const obj = makeProp(THREE, o.prop)
     const holder = lib.kind === 'hand' && !anchorName

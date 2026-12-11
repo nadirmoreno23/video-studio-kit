@@ -43,10 +43,11 @@ if (flag('--dry')) {
   console.log(`dry run: ${lines.length} lines, ${totalSeconds(lines).toFixed(1)} s (voice.json holds estimates, no audio)`); setStorySeconds(totalSeconds(lines)); process.exit(0)
 }
 
+const FROM = opt('--from-dir')   // clips made elsewhere (e.g. the ElevenLabs connector): DIR/l0.mp3.. + DIR/words.json ([[ [word,start,end].. ] per line]); no API, no key
 const MOCK = flag('--mock')   // test the assembly with synthetic tones, no API calls
-const key = MOCK ? 'mock' : await apiKey()
+const key = (MOCK || FROM) ? 'mock' : await apiKey()
 if (!key) { console.error('no ElevenLabs key: set ELEVENLABS_API_KEY or add it to video-studio/.env'); process.exit(1) }
-const account = MOCK ? ['a', 'b', 'c', 'd'].map((x) => ({ voice_id: `mock-${x}`, name: x })) : (await (await call(key, `${API}/voices`)).json()).voices || []
+const account = (MOCK || FROM) ? ['a', 'b', 'c', 'd'].map((x) => ({ voice_id: `mock-${x}`, name: x })) : (await (await call(key, `${API}/voices`)).json()).voices || []
 if (flag('--list-voices')) { account.forEach((v) => console.log(`${v.voice_id}  ${v.name}  [${v.category || ''}]  ${Object.values(v.labels || {}).join(', ')}`)); process.exit(0) }
 
 // a distinct voice per character: the id in the registry, else an unused voice from the account (printed, so you can pin it)
@@ -54,6 +55,7 @@ const used = new Set(), voiceOf = {}
 for (const id of new Set(script.dialogue.map((d) => d.char))) {
   const def = registry.characters[id]; if (!def) throw new Error(`character "${id}" is not in ps2Characters.json`)
   let vid = def.voice?.id
+  if (FROM) vid = vid || `external:${id}`
   if (!vid) {
     const hint = (def.voice?.hint || '').toLowerCase()
     const score = (v) => Object.values(v.labels || {}).filter((l) => hint.includes(String(l).toLowerCase())).length + (hint.includes(String(v.name).toLowerCase()) ? 3 : 0)
@@ -71,7 +73,11 @@ const clips = []
 for (const [i, d] of script.dialogue.entries()) {
   const v = voiceOf[d.char], file = path.join(tmp, `l${i}.${MOCK ? 'wav' : 'mp3'}`)
   let j
-  if (MOCK) {
+  if (FROM) {
+    const ws = JSON.parse(fs.readFileSync(path.join(FROM, 'words.json'), 'utf8'))[i], cs = [], st = [], en = []
+    ws.forEach(([t, a, b], k) => { for (const c of t) { cs.push(c); st.push(a); en.push(b) } if (k < ws.length - 1) { cs.push(' '); st.push(b); en.push(b) } })
+    j = { audio_base64: fs.readFileSync(path.join(FROM, `l${i}.mp3`)).toString('base64'), alignment: { characters: cs, character_start_times_seconds: st, character_end_times_seconds: en } }
+  } else if (MOCK) {
     const secs = d.text.length * 0.055, hz = 120 + (i % 3) * 60
     cp.execFileSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=f=${hz}:d=${secs}`, '-af', `tremolo=f=5:d=0.9`, file])
     const cs = [...d.text], per = secs / cs.length

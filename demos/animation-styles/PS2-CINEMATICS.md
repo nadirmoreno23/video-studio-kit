@@ -52,6 +52,11 @@ path running along z (x -1.5..1.5): actors stand beside it, creatures cross it a
 - **`segarro`** (registry character): `actor_segarro.glb` if it exists in `characters/` (`preferModel`), otherwise automatically `actor_male_casual` in black (`shirt`/`pants`/`shoes`), with the `stripes` chest logo
   (white tracksuit stripes) and `attach: ["bandolera", "segarro"]`. The casual actor's shirt is short-sleeved: sleeves/leg stripes would need a dedicated model.
 - Demo: `scenes/segarro-en-el-jurasico.json` (`node ps2-check.mjs scenes/segarro-en-el-jurasico.json`, then `voice-cine.mjs ... --dry` and `render.cjs stills ... --story stories/segarro-en-el-jurasico.json`).
+- **Narrator**: a line by `narrator` / `narrador` / `voz_en_off` (or with `"offscreen": true`) has a voice and no body: it is never loaded as an actor or framed; its lines use the `shots` you give
+  (else an automatic `wide` / `slowZoom` on an on-screen actor). `cast.<id>.face` may name an actor **or a prop** (`"face": "trex"`).
+- **Camera safety**: the camera is kept out of every visible prop's bounding box (+0.3 m) and swings round the subject if a prop would sit between lens and subject. `insert` on a creature
+  frames it whole by its size. Creatures keep a minimum distance from actors (`trex` 6 m, `triceratops` 5, `meteorite` 5, `raptors_pack` 3.5; moved behind the actor) and 3.5 m from each other.
+- **Set choice**: the web generator forces `"set": "jurassic"` whenever the script has prehistoric words or any creature/`meteor_flash` (`inferSet` in `ps2cine.mjs`); the meteorite gets `appear` + `meteor_flash` on the first line that mentions it.
 - Shots: `insert` and `wide` take `pos` and `target` (camera position and look-at point) and `fov`; frame tall creatures with them.
 
 ### Animations shared by every actor

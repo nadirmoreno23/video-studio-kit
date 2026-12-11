@@ -75,18 +75,66 @@ export class Cinematography {
       return { pos, look: b.clone().setY(this._hy(s.speaker) - 0.12), fov: s.fov }
     }
     if (s.type === 'insert') {
-      const p = this._pos(s.id), pos = s.pos ? V(...s.pos) : p.clone().add(V(0.25, s.up + 0.1 - k * 0.04, s.dist))
+      const p = this._pos(s.id), root = this.w.props?.[s.id]?.root, bb = root ? new T.Box3().setFromObject(root) : null
+      const big = bb && !bb.isEmpty() ? bb.getSize(V(0, 0, 0)) : null, r = big ? Math.max(big.x, big.y, big.z) * 0.5 : 0
+      if (r > 0.6 && !s.pos) {            // a creature / big set piece: stand far enough to see it whole (portrait frames are narrow), from its front-left, a little above the middle
+        const c = bb.getCenter(V(0, 0, 0)), d = Math.min(9, Math.max(s.dist, (r * 0.8) / (Math.tan((s.fov * Math.PI) / 360) * 0.5625) * 1.1))
+        return { pos: c.clone().add(V(0.3 * d, r * 0.25 - k * 0.1, 0.95 * d)), look: s.target ? V(...s.target) : c, fov: s.fov }
+      }
+      const pos = s.pos ? V(...s.pos) : p.clone().add(V(0.25, s.up + 0.1 - k * 0.04, s.dist))
       return { pos, look: s.target ? V(...s.target) : p.clone().setY(p.y + 0.05), fov: s.fov }
     }
     // wide: sees everyone in the set from a gentle high angle, slow lateral drift
     const ids = Object.keys(this.w.chars), c = V(0, 0, 0)
     ids.forEach((id) => c.add(this._pos(id))); if (ids.length) c.multiplyScalar(1 / ids.length)
-    const pos = s.pos ? V(...s.pos) : V(c.x + lerp(-0.6, 0.6, k), 1.9, c.z + 7.4)
+    const pos = s.pos ? V(...s.pos) : V(c.x + lerp(-0.6, 0.6, k), this.w.wideY || 1.9, c.z + (this.w.wideZ || 7.4))
     return { pos, look: s.target ? V(...s.target) : c.clone().setY(1.1), fov: s.fov }
   }
 
+  // The camera must NEVER sit inside a prop's mesh or look at its subject through one. Boxes of every visible prop (plus a lens margin):
+  //  1. inside a box: pushed out through the nearest face;  2. a box between camera and subject: the camera swings round the subject
+  //  (+-20 degrees steps, up to 140) until the view is clear. Both are pure functions of the frame, so stills and video agree.
+  _boxes() {
+    const T = this.THREE, out = []
+    for (const [id, p] of Object.entries(this.w.props || {})) {
+      if (!p.root.visible) continue
+      p.root.updateWorldMatrix(true, true)
+      const b = new T.Box3().setFromObject(p.root); if (b.isEmpty()) continue
+      out.push({ id, box: b.expandByScalar(0.3) })
+    }
+    return out
+  }
+  _free(pos, look, boxes) {
+    const T = this.THREE, dir = look.clone().sub(pos), len = dir.length(); dir.normalize()
+    const ray = new T.Ray(pos, dir), hit = new T.Vector3()
+    for (const { box } of boxes) {
+      if (box.containsPoint(pos)) return false
+      if (box.containsPoint(look)) continue                                         // the subject is this prop: looking into it is the point of the shot
+      if (ray.intersectBox(box, hit) && hit.distanceTo(pos) < len) return false
+    }
+    return true
+  }
+  _avoid(r) {
+    const boxes = this._boxes(); if (!boxes.length) return r
+    const T = this.THREE; let pos = r.pos.clone()
+    for (let n = 0; n < 4; n++) {                                                   // 1. out of any box (nearest face)
+      const b = boxes.find((x) => x.box.containsPoint(pos)); if (!b) break
+      const { min, max } = b.box, d = [pos.x - min.x, max.x - pos.x, pos.y - min.y, max.y - pos.y, pos.z - min.z, max.z - pos.z], k = d.indexOf(Math.min(...d))
+      pos = pos.clone(); if (k === 0) pos.x = min.x - 0.01; else if (k === 1) pos.x = max.x + 0.01; else if (k === 2) pos.y = min.y - 0.01; else if (k === 3) pos.y = max.y + 0.01; else if (k === 4) pos.z = min.z - 0.01; else pos.z = max.z + 0.01
+    }
+    pos.y = Math.max(0.15, pos.y)
+    if (!this._free(pos, r.look, boxes)) {                                          // 2. swing round the subject until the view is clear
+      const off = pos.clone().sub(r.look)
+      for (let a = 20; a <= 140; a += 20) for (const sg of [1, -1]) {
+        const t = (sg * a * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t), q = new T.Vector3(r.look.x + off.x * c - off.z * s, pos.y, r.look.z + off.x * s + off.z * c)
+        if (this._free(q, r.look, boxes)) return { ...r, pos: q }
+      }
+    }
+    return { ...r, pos }
+  }
+
   apply(camera, s, u, dur) {
-    const r = this.solve(s, u, dur)
+    const r = this._avoid(this.solve(s, u, dur))
     camera.position.copy(r.pos); camera.fov = r.fov; camera.updateProjectionMatrix()
     camera.up.set(0, 1, 0); camera.lookAt(r.look)
     if (r.roll) camera.rotateZ(r.roll)

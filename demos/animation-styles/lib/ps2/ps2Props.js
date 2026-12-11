@@ -152,49 +152,55 @@ export const LIB = {
     return g } },
 
   // ---- scene creatures: low-poly, flat matte colour + NearestFilter noise, built facing +z, feet on y = 0 ------------------------------
-  // trex: 4 m tall, mouth wide open, tiny arms. userData.tick(t) breathes and swings the jaw a little.
+  // trex: 4 m tall, mouth wide open, tiny arms. Readable from every side: big wedge head, S-curved neck, tall digitigrade legs, striped flank, a tail that tapers.
+  // userData.tick(t) breathes and swings the jaw a little.
   trex: { kind: 'scene', build(T) {
-    const k = kit(T), g = new T.Group(), skin = '#4f6e3a', dark = '#2f4a28', belly = '#c2b172', tooth = '#f1ead2'
-    k.sph(g, 1, skin, 0, 2.05, -0.6, [0.78, 0.88, 1.55]); k.sph(g, 1, belly, 0, 1.78, -0.3, [0.6, 0.68, 1.35])
-    k.cone(g, 0.64, 3.2, skin, 0, 1.9, -3.55, 7, [-Math.PI / 2 - 0.1, 0, 0])               // tail
-    for (let i = 0; i < 6; i++) k.cone(g, 0.11, 0.3, dark, 0, 2.98 - i * 0.12 + (i > 3 ? -0.1 : 0), 0.4 - i * 0.55, 4)   // back spikes
+    const k = kit(T), g = new T.Group(), skin = '#587a3c', dark = '#2c4524', belly = '#d2c27c', stripe = '#8a5a2a', tooth = '#f1ead2'
+    const torso = k.sph(g, 1, skin, 0, 2.1, -0.6, [0.74, 0.86, 1.5]); torso.rotation.x = -0.12            // chest higher than the hips
+    k.sph(g, 1, belly, 0, 1.82, -0.25, [0.56, 0.62, 1.25])
+    k.cone(g, 0.56, 3.5, skin, 0, 2.15, -3.7, 7, [-Math.PI / 2 + 0.16, 0, 0])                           // tail: thick at the hips, tapering, held out level
+    k.cone(g, 0.26, 1.2, dark, 0, 2.1, -5.0, 6, [-Math.PI / 2 + 0.2, 0, 0])
+    for (let i = 0; i < 7; i++) k.cone(g, 0.1, 0.28, dark, 0, 3.0 - i * 0.14, 0.75 - i * 0.55, 4)        // back spikes
     for (const s of [-1, 1]) {
-      k.sph(g, 1, skin, s * 0.64, 1.55, -0.55, [0.5, 0.88, 0.72])                             // thigh
-      k.cyl(g, 0.21, 0.15, 1.0, skin, s * 0.64, 0.78, -0.4, 7, [0.35, 0, 0])                  // shin
-      k.box(g, 0.36, 0.14, 0.7, skin, s * 0.64, 0.07, -0.1)                                   // foot
-      for (let j = 0; j < 3; j++) k.cone(g, 0.075, 0.32, tooth, s * 0.64 + (j - 1) * 0.13, 0.1, 0.34, 4, [Math.PI / 2, 0, 0])
-      k.cyl(g, 0.06, 0.09, 0.55, skin, s * 0.54, 2.3, 0.95, 6, [1.0, 0, 0])                    // short arm
-      for (let j = 0; j < 2; j++) k.cone(g, 0.03, 0.16, tooth, s * 0.54 + (j - 0.5) * 0.07, 2.12, 1.2, 4, [Math.PI / 2, 0, 0])
+      k.sph(g, 1, skin, s * 0.7, 1.7, -0.6, [0.42, 0.9, 0.68])                                           // thigh
+      k.cyl(g, 0.2, 0.12, 1.2, skin, s * 0.7, 0.85, -0.2, 7, [0.6, 0, 0])                                // shin sloping forward
+      k.cyl(g, 0.09, 0.11, 0.7, skin, s * 0.7, 0.4, -0.55, 6, [-0.55, 0, 0])                             // lower leg back to the ankle
+      k.box(g, 0.34, 0.14, 0.75, skin, s * 0.7, 0.07, 0.0)                                                // foot
+      for (let j = 0; j < 3; j++) k.cone(g, 0.075, 0.34, tooth, s * 0.7 + (j - 1) * 0.13, 0.1, 0.44, 4, [Math.PI / 2, 0, 0])
+      k.cyl(g, 0.06, 0.09, 0.6, skin, s * 0.56, 2.25, 1.0, 6, [1.0, 0, 0])                               // short arm
+      for (let j = 0; j < 2; j++) k.cone(g, 0.03, 0.17, tooth, s * 0.56 + (j - 0.5) * 0.07, 2.05, 1.3, 4, [Math.PI / 2, 0, 0])
     }
-    k.cyl(g, 0.4, 0.6, 1.3, skin, 0, 2.95, 0.95, 8, [0.55, 0, 0])                              // neck
-    const head = new T.Group(); head.position.set(0, 0, 0); g.add(head)
-    k.box(head, 0.8, 0.56, 1.25, skin, 0, 3.58, 1.85); k.box(head, 0.62, 0.4, 0.32, skin, 0, 3.5, 2.55); k.box(head, 0.92, 0.14, 0.5, dark, 0, 3.92, 1.5)
-    for (const s of [-1, 1]) { k.sph(head, 0.1, '#e8c030', s * 0.41, 3.8, 1.72); k.sph(head, 0.048, '#111111', s * 0.46, 3.8, 1.8); k.box(head, 0.06, 0.04, 0.05, dark, s * 0.2, 3.5, 2.7) }
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.cone(head, 0.045, 0.17, tooth, s * 0.3, 3.2, 1.4 + i * 0.22, 4, [Math.PI, 0, 0])
-    const jaw = new T.Group(); jaw.position.set(0, 3.3, 1.25); g.add(jaw)                       // pivot at the hinge; opened 0.5 rad
-    k.box(jaw, 0.62, 0.2, 1.1, skin, 0, -0.02, 0.55); k.box(jaw, 0.4, 0.06, 0.9, '#a02030', 0, 0.08, 0.52)
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) k.cone(jaw, 0.04, 0.15, tooth, s * 0.25, 0.14, 0.25 + i * 0.19, 4)
+    k.cyl(g, 0.4, 0.62, 1.0, skin, 0, 2.7, 0.7, 8, [0.35, 0, 0]); k.cyl(g, 0.36, 0.42, 1.0, skin, 0, 3.4, 1.15, 8, [-0.25, 0, 0])   // S-curved neck
+    const head = new T.Group(); g.add(head)
+    k.box(head, 1.0, 0.72, 1.6, skin, 0, 3.7, 2.1); k.box(head, 0.78, 0.5, 0.5, skin, 0, 3.62, 3.05); k.box(head, 1.1, 0.16, 0.6, dark, 0, 4.12, 1.7)   // skull, snout, brow
+    k.box(head, 0.4, 0.22, 0.3, '#c9b27a', 0, 3.78, 3.3)                                                  // nose
+    for (const s of [-1, 1]) { k.sph(head, 0.11, '#e8c030', s * 0.51, 3.95, 1.9); k.sph(head, 0.05, '#111111', s * 0.56, 3.95, 1.99); k.box(head, 0.06, 0.04, 0.05, dark, s * 0.2, 3.72, 3.3) }
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.cone(head, 0.05, 0.19, tooth, s * 0.36, 3.3, 1.55 + i * 0.28, 4, [Math.PI, 0, 0])
+    const jaw = new T.Group(); jaw.position.set(0, 3.38, 1.45); g.add(jaw)                                    // pivot at the hinge; opened 0.5 rad
+    k.box(jaw, 0.74, 0.24, 1.5, skin, 0, -0.02, 0.75); k.box(jaw, 0.5, 0.06, 1.2, '#a02030', 0, 0.1, 0.7)
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) k.cone(jaw, 0.045, 0.17, tooth, s * 0.3, 0.16, 0.3 + i * 0.25, 4)
     jaw.rotation.x = 0.5
-    g.userData.tick = (t) => { jaw.rotation.x = 0.5 + Math.sin(t * 3.1) * 0.06; g.position.y = 0; head.position.y = Math.sin(t * 1.6) * 0.02 }
+    g.userData.tick = (t) => { jaw.rotation.x = 0.5 + Math.sin(t * 3.1) * 0.06; head.position.y = Math.sin(t * 1.6) * 0.02 }
     return g } },
-  // triceratops: about 3.6 m long, 1.8 m high, scared/uncomfortable face (round white eyes with tiny pupils, worried brows, a sweat drop)
+  // triceratops: about 3.8 m long, 2 m high, scared/uncomfortable face (round white eyes with tiny pupils, worried brows, a sweat drop).
+  // Seen from the side: long barrel body on four thick legs, a thick frill that rises behind the head, three horns.
   triceratops: { kind: 'scene', build(T) {
-    const k = kit(T), g = new T.Group(), skin = '#76876a', frill = '#b5603f', horn = '#efe6c8', dark = '#1b1b1b'
-    k.sph(g, 1, skin, 0, 1.2, -0.5, [0.92, 0.82, 1.55]); k.sph(g, 1, '#a9b38a', 0, 0.95, -0.35, [0.7, 0.55, 1.3])
-    k.cone(g, 0.4, 1.5, skin, 0, 1.05, -2.5, 6, [-Math.PI / 2 - 0.12, 0, 0])
-    for (const [x, z] of [[-0.66, 0.55], [0.66, 0.55], [-0.66, -1.35], [0.66, -1.35]]) { k.cyl(g, 0.24, 0.27, 0.85, skin, x, 0.43, z, 7); k.box(g, 0.4, 0.1, 0.46, '#4e5a44', x, 0.05, z + 0.05) }
-    // head, beak, frill with spots
-    k.box(g, 0.92, 0.78, 0.95, skin, 0, 1.3, 1.45); k.box(g, 0.5, 0.4, 0.42, '#c9b27a', 0, 1.12, 2.1); k.cone(g, 0.12, 0.3, '#c9b27a', 0, 1.2, 2.4, 4, [Math.PI / 2, 0, 0])
-    const fr = k.cyl(g, 0.95, 0.95, 0.12, frill, 0, 1.78, 0.85, 8, [Math.PI / 2 - 0.4, 0, 0]); fr.scale.set(1, 1, 1.05)
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(g, 0.07, 0.18, '#7a3a28', Math.cos(a) * 0.92, 1.78 + Math.sin(a) * 0.5 * 0.92 - 0.08, 0.85 - Math.sin(a) * 0.15, 4) }
-    for (const [x, y, z] of [[0.3, 1.9, 0.78], [-0.4, 1.7, 0.82], [0.0, 2.05, 0.72], [0.52, 1.6, 0.86], [-0.2, 1.5, 0.9]]) k.cyl(g, 0.07, 0.07, 0.02, '#f2d27a', x, y, z + 0.04, 6, [Math.PI / 2 - 0.4, 0, 0])
-    for (const s of [-1, 1]) k.cone(g, 0.1, 0.95, horn, s * 0.34, 1.95, 1.7, 5, [0.95, 0, s * 0.12])     // brow horns
-    k.cone(g, 0.11, 0.38, horn, 0, 1.55, 2.0, 5, [0.9, 0, 0])                                          // nose horn
+    const k = kit(T), g = new T.Group(), skin = '#7f9468', frill = '#c06a42', horn = '#efe6c8', dark = '#1b1b1b'
+    k.sph(g, 1, skin, 0, 1.45, -0.7, [0.95, 0.85, 1.7]); k.sph(g, 1, '#aebb8c', 0, 1.15, -0.55, [0.7, 0.55, 1.45])
+    k.cone(g, 0.42, 1.8, skin, 0, 1.3, -3.0, 6, [-Math.PI / 2 + 0.05, 0, 0])
+    for (const [x, z] of [[-0.68, 0.45], [0.68, 0.45], [-0.68, -1.7], [0.68, -1.7]]) { k.cyl(g, 0.27, 0.3, 1.05, skin, x, 0.53, z, 7); k.box(g, 0.46, 0.12, 0.54, '#4e5a44', x, 0.06, z + 0.06) }
+    // head, beak, frill
+    k.box(g, 0.98, 0.82, 1.1, skin, 0, 1.5, 1.35); k.box(g, 0.52, 0.42, 0.5, '#c9b27a', 0, 1.3, 2.05); k.cone(g, 0.13, 0.32, '#c9b27a', 0, 1.4, 2.4, 4, [Math.PI / 2, 0, 0])
+    const fr = k.cyl(g, 1.0, 1.0, 0.34, frill, 0, 2.05, 0.7, 8, [Math.PI / 2 - 0.3, 0, 0]); fr.scale.set(1, 1, 1.1)   // thick, steep: reads as a fan from the side
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI - 0.1; k.cone(g, 0.08, 0.2, '#7a3a28', Math.cos(a) * 0.98, 2.05 + Math.sin(a) * 0.62, 0.52 - Math.sin(a) * 0.18, 4) }
+    for (const [x, y, z] of [[0.3, 2.15, 0.9], [-0.4, 2.0, 0.95], [0.0, 2.4, 0.75], [0.52, 1.85, 1.0], [-0.2, 1.75, 1.05]]) k.cyl(g, 0.08, 0.08, 0.04, '#f2d27a', x, y, z, 6, [Math.PI / 2 - 0.3, 0, 0])
+    for (const s of [-1, 1]) k.cone(g, 0.11, 1.0, horn, s * 0.36, 2.15, 1.75, 5, [0.95, 0, s * 0.12])     // brow horns
+    k.cone(g, 0.12, 0.42, horn, 0, 1.7, 2.05, 5, [0.9, 0, 0])                                          // nose horn
     // the face: wide eyes, tiny pupils, brows slanted up towards the middle, small wobbly mouth, one sweat drop
     for (const s of [-1, 1]) {
-      k.sph(g, 0.15, '#fbfbf2', s * 0.47, 1.45, 1.78); k.sph(g, 0.05, dark, s * 0.5, 1.43, 1.92); k.box(g, 0.26, 0.05, 0.05, dark, s * 0.46, 1.69, 1.8, [0, 0, -s * 0.45])
+      k.sph(g, 0.16, '#fbfbf2', s * 0.5, 1.65, 1.8); k.sph(g, 0.055, dark, s * 0.53, 1.63, 1.95); k.box(g, 0.28, 0.05, 0.05, dark, s * 0.49, 1.9, 1.82, [0, 0, -s * 0.45])
     }
-    const mouth = k.box(g, 0.34, 0.07, 0.04, dark, 0, 1.0, 2.33, [0, 0, 0.12]); k.sph(g, 0.05, '#7fb8ff', 0.66, 1.78, 1.62, [0.7, 1.2, 0.7])
+    const mouth = k.box(g, 0.36, 0.07, 0.04, dark, 0, 1.18, 2.31, [0, 0, 0.12]); k.sph(g, 0.06, '#7fb8ff', 0.7, 2.0, 1.55, [0.7, 1.2, 0.7])
     g.userData.tick = (t) => { mouth.rotation.z = Math.sin(t * 9) * 0.18; g.rotation.z = Math.sin(t * 7) * 0.012 }   // a little trembling
     return g } },
   // raptors_pack: 3 velociraptors in single file, walking along the pack's +z. Aim them with props.<id>.path (the engine turns the pack to face its motion).

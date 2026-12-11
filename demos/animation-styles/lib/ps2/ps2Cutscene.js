@@ -22,22 +22,45 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
 
   const { scene, set, fx } = buildStage(THREE, script.set)
   const chars = {}, props = {}, animators = {}
-  const ids = [...new Set([...Object.keys(script.cast), ...script.dialogue.map((d) => d.char)])]
+  // a narrator (char "narrator"/"narrador"/"voz_en_off", or a line with offscreen: true) has a voice but NO body: never loaded, never framed
+  const NARR = /^(narrator|narrador|narradora|voz_?en_?off|voiceover)$/i
+  const offIds = new Set([...script.dialogue.filter((d) => NARR.test(d.char)).map((d) => d.char), ...Object.entries(script.cast).filter(([id, p]) => p.offscreen || NARR.test(id)).map(([id]) => id)])
+  const isOff = (i) => !!(script.dialogue[i]?.offscreen || offIds.has(script.dialogue[i]?.char))
+  const ids = [...new Set([...Object.keys(script.cast), ...script.dialogue.map((d) => d.char)])].filter((id) => !offIds.has(id))
   for (const id of ids) {
     const p = script.cast[id] || { pos: [0, 0, 0] }, c = await loadCharacter(THREE, id, registry, p)
     c.root.position.set(...p.pos); chars[id] = c; scene.add(c.root); animators[id] = new CharacterAnimator(THREE, c)
   }
-  for (const [id, p] of Object.entries(script.cast)) {   // face each other
-    const me = chars[id].root, to = p.face && chars[p.face] ? chars[p.face].root.position : null
+  for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry, p); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; pr.spec = p; props[id] = pr; scene.add(pr.root) }
+  // big creatures keep a safety distance from every actor (so the camera and the actor never end up inside them): pushed away behind the actor, never towards the lens
+  const SAFE = { trex: 6, triceratops: 5, meteorite: 5, raptors_pack: 3.5 }
+  for (const [id, pr] of Object.entries(props)) {
+    const R = SAFE[pr.spec.prop || id]; if (!R || pr.spec.path) continue
+    for (const c of Object.values(chars)) {
+      const a = c.root.position, p = pr.root.position; let dx = p.x - a.x, dz = p.z - a.z
+      if (Math.hypot(dx, dz) >= R) continue
+      if (dz > -1) dz = -Math.max(1, Math.abs(dz)); const n = Math.hypot(dx, dz) || 1
+      p.x = a.x + (dx / n) * R; p.z = a.z + (dz / n) * R; pr.spec.pos = [p.x, p.y, p.z]
+      console.warn(`[ps2] prop "${id}" was closer than ${R} m to "${c.id}": moved to x ${p.x.toFixed(1)}, z ${p.z.toFixed(1)}`)
+    }
+  }
+  const big = Object.entries(props).filter(([id, pr]) => SAFE[pr.spec.prop || id] && !pr.spec.path)   // creatures keep 3.5 m apart too (sideways)
+  for (let i = 1; i < big.length; i++) for (let k = 0; k < i; k++) {
+    const a = big[k][1].root.position, b = big[i][1].root.position, dx = b.x - a.x, dz = b.z - a.z
+    if (Math.hypot(dx, dz) < 3.5) { b.x = a.x + (dx >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, 3.5 * 3.5 - dz * dz)) + (dx >= 0 ? 0.01 : -0.01); big[i][1].spec.pos = [b.x, b.y, b.z] }
+  }
+  for (const [id, p] of Object.entries(script.cast)) {   // face each other; "face" may be another actor OR a prop (trex...)
+    if (!chars[id]) continue
+    const me = chars[id].root, to = p.face ? (chars[p.face]?.root || props[p.face]?.root)?.position : null
     if (to) me.rotation.y = Math.atan2(to.x - me.position.x, to.z - me.position.z); else me.rotation.y = p.rotY || 0
     chars[id].baseY = me.rotation.y
   }
-  for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry, p); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; pr.spec = p; props[id] = pr; scene.add(pr.root) }
 
   // ---- animation cues: speaker talks during their line, then back to idle; "react" gives listeners a clip ----------
   const cues = Object.fromEntries(ids.map((id) => [id, [{ t: 0, anim: 'idle' }]])), moves = []   // moves: an actor is placed somewhere new from time t on
   lines.forEach((l, i) => {
     const d = script.dialogue[i]
+    if (!cues[l.char] || isOff(i)) { for (const [who, anim] of Object.entries(d.react || {})) if (cues[who]) { cues[who].push({ t: l.start + 0.15, anim }); if (!/fall|death/i.test(anim)) cues[who].push({ t: l.end + 0.1, anim: 'idle' }) } return }   // narrator: no body to animate
     cues[l.char].push({ t: l.start - 0.05, anim: d.anim || 'talk' })
     // a fall is a one-shot that stays down: the actor must not get back to idle at the end of the line
     if (d.then) { cues[l.char].push({ t: l.end + (d.then.dt ?? 0.1), anim: d.then.anim }); if (d.then.pos) moves.push({ char: l.char, t: l.end + (d.then.dt ?? 0.1), pos: d.then.pos, rotY: d.then.rotY }) }
@@ -49,21 +72,25 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
   for (const id of ids) animators[id].setCues(cues[id].map((c) => ({ ...c, anim: animators[id].has(c.anim) || !animators[id].has('idle') ? c.anim : 'idle' })))
 
   // ---- shots -------------------------------------------------------------------------------------------------------
-  const cine = new Cinematography(THREE, { chars, props })
+  const cine = new Cinematography(THREE, { chars, props, ...(script.set === 'jurassic' ? { wideZ: 5.6, wideY: 1.6 } : {}) })
   const shotFrom = (s, i) => {
-    const l = lines[i] || lines[0], o = typeof s === 'string' ? { type: s } : s, who = o.char || l.char
-    const other = o.listener || (lines[i - 1] && lines[i - 1].char !== l.char ? lines[i - 1].char : ids.find((x) => x !== l.char))
+    const l = lines[i] || lines[0], o = typeof s === 'string' ? { type: s } : s
+    // the subject of a shot is always somebody who has a body: the named char, else the speaker, else the latest on-screen speaker before this line, else the first actor
+    let who = chars[o.char] ? o.char : chars[l.char] && !isOff(i) ? l.char : null
+    for (let k = i - 1; !who && k >= 0; k--) if (chars[lines[k].char] && !isOff(k)) who = lines[k].char
+    who = who || ids[0]
+    const other = o.listener || (lines[i - 1] && chars[lines[i - 1].char] && lines[i - 1].char !== who ? lines[i - 1].char : ids.find((x) => x !== who))
     switch (o.type) {
       case 'wide': return cine.wide(o)
       case 'insert': return cine.insert(o.id, o)
       case 'slowZoom': return cine.slowZoom(who, o)
-      case 'overShoulder': return cine.overShoulder(who, other, o)
+      case 'overShoulder': return other && chars[other] ? cine.overShoulder(who, other, o) : cine.closeUp(who, o)
       default: return cine.closeUp(who, o)
     }
   }
   const timeline = []
   for (const s of script.shots || []) timeline.push({ at: s.line != null ? (s.line >= lines.length ? total : lines[s.line].start + (s.offset || 0) - 0.02) : s.at, shot: shotFrom(s, s.line ?? 0) })
-  lines.forEach((l, i) => { if (!(script.shots || []).some((s) => s.line === i)) timeline.push({ at: l.start - 0.02, shot: shotFrom(i % 2 ? 'overShoulder' : 'closeUp', i), auto: true }) })
+  lines.forEach((l, i) => { if (!(script.shots || []).some((s) => s.line === i)) timeline.push({ at: l.start - 0.02, shot: shotFrom(isOff(i) ? (i % 2 ? 'slowZoom' : 'wide') : i % 2 ? 'overShoulder' : 'closeUp', i), auto: true }) })
   timeline.sort((a, b) => a.at - b.at)
   if (!timeline.length || timeline[0].at > 0.05) timeline.unshift({ at: 0, shot: cine.wide() })
   timeline.forEach((s, k) => { s.end = k + 1 < timeline.length ? timeline[k + 1].at : total })

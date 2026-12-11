@@ -18,3 +18,7 @@ studio/episodes/*/build/
 # created by setup / test runs
 demos/hyperframes-fire/package-lock.json
 **/stills/
+
+# PS2 cinematics: Adobe session profile and the ingest inbox never go to git
+.mixamo-profile/
+demos/animation-styles/assets/models/ps2/inbox/

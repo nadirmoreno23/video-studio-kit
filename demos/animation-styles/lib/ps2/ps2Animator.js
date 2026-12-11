@@ -12,7 +12,7 @@
 //      same code works on KayKit, Mixamo or anything else with a head and two arms. A logical animation whose dedicated clip
 //      is missing plays the idle clip + its procedural gesture.
 // Crossfades are 0.15 s, evaluated as weights from the cue time (the stateless equivalent of crossFadeTo).
-import { findBones } from './ps2Rig.js'
+import { findBones, roleOf } from './ps2Rig.js'
 
 export const FADE = 0.15
 const NONLOOP = /death|fall|lie_down|standup|sit_.*down/i
@@ -25,9 +25,17 @@ export class CharacterAnimator {
     // several logical names often share one clip (talk/angry/point all stand on the idle clip): they must share ONE action,
     // because mixer.clipAction(clip) returns the same object and its weight is the sum of the names that use it
     const byClip = new Map()
-    for (const [name, clip] of Object.entries(ch.logical)) {
-      let e = byClip.get(clip)
-      if (!e) { const act = this.mixer.clipAction(clip); act.enabled = true; act.setEffectiveWeight(0); act.play(); e = { act, dur: Math.max(0.001, clip.duration), loop: !(name === 'fall' || NONLOOP.test(clip.name)) }; byClip.set(clip, e) }
+    for (const [name, src] of Object.entries(ch.logical)) {
+      let e = byClip.get(src)
+      if (!e) {
+        const loop = !(name === 'fall' || NONLOOP.test(src.name))
+        // standing clips must not move the pelvis (Mixamo clips crouch or travel): drop the Hips position track so the feet stay on y = 0.
+        // Only a one-shot fall keeps it, because lying down needs the pelvis to drop.
+        const clip = loop ? new THREE.AnimationClip(src.name, src.duration, src.tracks.filter((t) => !(t.name.endsWith('.position') && roleOf(t.name.slice(0, t.name.lastIndexOf('.')))?.role === 'hips'))) : src
+        const act = this.mixer.clipAction(clip); act.enabled = true; act.setEffectiveWeight(0)
+        if (!loop) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true }   // time is set by hand, but this keeps the last pose if the mixer ever advances it
+        act.play(); e = { act, dur: Math.max(0.001, clip.duration), loop }; byClip.set(src, e)
+      }
       this.actions[name] = e
     }
     this.entries = [...byClip.values()]

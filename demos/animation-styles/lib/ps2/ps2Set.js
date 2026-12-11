@@ -27,16 +27,12 @@ function chiringuito(THREE) {
   box(5.4, 0.07, 0.3, wood, 0, 1.75, -2.55)
   const r = rng(11), bc = [0x2f7a3a, 0xb04a2a, 0xd9c36a, 0x2a5c9a]
   for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5), new THREE.MeshLambertMaterial({ color: bc[i % 4] })); b.position.set(-2.4 + i * 0.44 + r() * 0.05, 1.93, -2.55); g.add(b) }
-  // table between the speakers (props sit at y = 0.82)
-  box(1.0, 0.06, 0.7, lam(0xc9c2b0, 2), 0, 0.79, 0.2); box(0.1, 0.67, 0.1, wood, 0, 0.455, 0.2); box(0.5, 0.05, 0.4, wood, 0, 0.145, 0.2)   // top on one leg + foot, standing on the deck (y 0.12)
-  // six sun loungers with a towel each, on the sand in front
-  const lounger = lam(0xf2f2f2, 1, 8)
-  for (let i = 0; i < 6; i++) {
-    const x = -5.2 + i * 2.1, tw = new THREE.MeshLambertMaterial({ color: [0xe8402a, 0x2a7ad9, 0xf2c230, 0x2fa05a, 0xe86aa8, 0xffffff][i] })
-    box(0.8, 0.1, 1.9, lounger, x, 0.28, 6.4).rotation.x = -0.18
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 1.2), tw); t.position.set(x, 0.36, 6.5); t.rotation.x = -0.18; g.add(t)
-  }
-  g.userData.tableTop = 0.82
+  // front bar: a solid counter down to the deck (y 0.12). The barman stands behind it (z about -1.1), customers in front (z > 0).
+  // Props sit on top at y = 1.11.
+  box(3.6, 0.93, 0.7, lam(0x8a5a30, 3), 0, 0.585, -0.4)
+  box(3.8, 0.06, 0.95, lam(0xd9cdb0, 2), 0, 1.08, -0.4)
+  box(3.6, 0.08, 0.06, lam(0x3a2a1a, 2), 0, 0.2, -0.03)   // kick board
+  g.userData.tableTop = 1.11
   // palm trees + beach umbrellas outside, cold
   const palm = (x, z, h = 3.4) => {
     const p = new THREE.Group(); const t = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, h, 5), lam(0x6a4a2a)); t.position.y = h / 2; t.rotation.z = 0.12; p.add(t)

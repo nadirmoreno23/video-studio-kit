@@ -38,7 +38,7 @@ export class Cinematography {
   _dir(id) { const o = this.w.chars[id]?.root; return o ? new this.THREE.Vector3(0, 0, 1).applyQuaternion(o.getWorldQuaternion(new this.THREE.Quaternion())) : new this.THREE.Vector3(0, 0, 1) }
 
   closeUp(id, o = {}) { return { type: 'closeUp', id, fov: o.fov || 30, dist: o.dist || 1.7, side: o.side ?? 0.25, drift: o.drift ?? 0.05 } }
-  overShoulder(speaker, listener, o = {}) { return { type: 'overShoulder', speaker, listener, fov: o.fov || 36, back: o.back || 1.15, side: o.side ?? 0.45, up: o.up ?? 0.28 } }
+  overShoulder(speaker, listener, o = {}) { return { type: 'overShoulder', speaker, listener, fov: o.fov || 32, back: o.back || 1.15, side: o.side ?? 0.45, up: o.up ?? 0.28, dist: o.dist || 2.7, angle: o.angle ?? 13, rise: o.rise ?? 0.42 } }
   wide(o = {}) { return { type: 'wide', fov: o.fov || 44, pos: o.pos, target: o.target } }
   insert(propId, o = {}) { return { type: 'insert', id: propId, fov: o.fov || 34, dist: o.dist || 0.8, up: o.up ?? 0.35 } }
   slowZoom(id, o = {}) { return { type: 'slowZoom', id, fov: o.fov || 30, from: o.from || 2.6, to: o.to || 1.0, roll: o.roll ?? 0.02 } }
@@ -67,8 +67,12 @@ export class Cinematography {
         const pos = b.clone().addScaledVector(this._aim(s.speaker, this._dir(s.speaker)), 2.1 * this._dd(s.speaker)).setY(this._hy(s.speaker) + 0.05)
         return { pos, look: b.clone().setY(this._hy(s.speaker) - 0.05), fov: s.fov }
       }
-      const pos = a.clone().addScaledVector(axis, -s.back * cs).addScaledVector(side, s.side * cs).setY(this._hy(s.listener) + (s.up - 0.2) * cs + k * 0.03)
-      return { pos, look: b.clone().setY(this._hy(s.speaker) - 0.05), fov: s.fov }
+      // wide-angle over the shoulder: the camera sits well behind the listener and a little to one side (s.angle degrees off the line between the
+      // two), and above head height, so the listener is a shoulder in a lower corner (about a quarter of the frame) and the speaker's face is clear
+      const ang = (s.angle * Math.PI / 180) * (s.side < 0 ? -1 : 1), c = Math.cos(ang), n = Math.sin(ang)
+      const u = a.clone().sub(b).setY(0).normalize(), dir = V(u.x * c + u.z * n, 0, -u.x * n + u.z * c)
+      const pos = b.clone().addScaledVector(dir, s.dist * Math.max(1, cs * 0.8)).setY(this._hy(s.speaker) + s.rise - k * 0.03)
+      return { pos, look: b.clone().setY(this._hy(s.speaker) - 0.12), fov: s.fov }
     }
     if (s.type === 'insert') {
       const p = this._pos(s.id), pos = s.pos ? V(...s.pos) : p.clone().add(V(0.25, s.up + 0.1 - k * 0.04, s.dist))

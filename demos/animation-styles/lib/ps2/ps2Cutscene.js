@@ -35,11 +35,14 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
   for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry, p); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; props[id] = pr; scene.add(pr.root) }
 
   // ---- animation cues: speaker talks during their line, then back to idle; "react" gives listeners a clip ----------
-  const cues = Object.fromEntries(ids.map((id) => [id, [{ t: 0, anim: 'idle' }]]))
+  const cues = Object.fromEntries(ids.map((id) => [id, [{ t: 0, anim: 'idle' }]])), moves = []   // moves: an actor is placed somewhere new from time t on
   lines.forEach((l, i) => {
     const d = script.dialogue[i]
-    cues[l.char].push({ t: l.start - 0.05, anim: d.anim || 'talk' }, { t: l.end + 0.1, anim: 'idle' })
-    for (const [who, anim] of Object.entries(d.react || {})) if (cues[who]) cues[who].push({ t: l.start + 0.15, anim }, { t: l.end + 0.1, anim: 'idle' })
+    cues[l.char].push({ t: l.start - 0.05, anim: d.anim || 'talk' })
+    // a fall is a one-shot that stays down: the actor must not get back to idle at the end of the line
+    if (d.then) { cues[l.char].push({ t: l.end + (d.then.dt ?? 0.1), anim: d.then.anim }); if (d.then.pos) moves.push({ char: l.char, t: l.end + (d.then.dt ?? 0.1), pos: d.then.pos, rotY: d.then.rotY }) }
+    else cues[l.char].push({ t: l.end + 0.1, anim: 'idle' })
+    for (const [who, anim] of Object.entries(d.react || {})) if (cues[who]) { cues[who].push({ t: l.start + 0.15, anim }); if (!/fall|death/i.test(anim)) cues[who].push({ t: l.end + 0.1, anim: 'idle' }) }
   })
   for (const a of script.anims || []) if (cues[a.char]) cues[a.char].push({ t: a.at, anim: a.anim })
   // a logical name the model has no clip for falls back to idle (so nobody freezes in a T-pose)
@@ -77,6 +80,8 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
       const { char: speaker, e } = talkEnergy(lines, voice?.env ? voice : null, t)
       for (const id of ids) {
         const c = chars[id]; c.root.rotation.y = c.baseY + Math.sin(t * 0.9 + id.length) * 0.025   // breathing sway; clips handle the rest
+        const mv = moves.findLast((m) => m.char === id && m.t <= t + 1e-6); c.root.position.set(...(mv ? mv.pos : script.cast[id]?.pos || [0, 0, 0]))
+        if (mv && mv.rotY != null) c.root.rotation.y = mv.rotY
         animators[id].update(t, { talk: id === speaker ? e : 0 })
       }
       for (const x of tints) { const c = chars[x.char]; if (c) c.lerpTint(x.match || null, x.from, x.to, smooth((t - x.start) / Math.max(0.01, x.end - x.start))) }
@@ -87,6 +92,7 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
       post.grab(renderer, scene, cam)
       post.blit(ctx, W, H)
       subs.draw(ctx, W, H, t)
+      const fo = script.fadeOut || 0; if (fo && t > total - fo) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, (t - (total - fo)) / fo)})`; ctx.fillRect(0, 0, W, H) }
     },
   }
 }

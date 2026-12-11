@@ -24,7 +24,6 @@
       },
       "attach": [
         "sunglasses",
-        "towel",
         {
           "prop": "beer_mug",
           "bone": "rightHand"
@@ -35,20 +34,14 @@
       "pos": [
         0.85,
         0.12,
-        0.15
+        -1.05
       ],
       "face": "barry",
       "outfit": {
         "colors": {
           "hair": "#8a8a8a"
         }
-      },
-      "attach": [
-        {
-          "prop": "clipboard",
-          "bone": "leftHand"
-        }
-      ]
+      }
     },
     "colega": {
       "pos": [
@@ -71,7 +64,15 @@
         }
       },
       "attach": [
-        "cap",
+        {
+          "prop": "cap",
+          "scale": 1.4,
+          "off": [
+            0,
+            -0.04,
+            0
+          ]
+        },
         {
           "prop": "phone",
           "bone": "rightHand"
@@ -82,26 +83,26 @@
   "props": {
     "paella": {
       "pos": [
-        -0.18,
-        0.82,
-        0.2
+        0.15,
+        1.11,
+        -0.35
       ]
     },
     "sangria": {
       "pos": [
-        0.28,
-        0.82,
-        0.12
+        1.75,
+        1.11,
+        -0.5
       ]
     },
     "flotador": {
       "prop": "flamingo_float",
       "pos": [
-        -2.3,
+        -2.1,
         0.12,
-        1.4
+        1.5
       ],
-      "rotY": 0.6
+      "rotY": 0.5
     }
   },
   "dialogue": [
@@ -142,14 +143,21 @@
     {
       "char": "barry",
       "text": "Vale. Voy a saltar desde el balcón al flotador rosa.",
-      "anim": "angry"
+      "anim": "angry",
+      "then": {
+        "anim": "fall",
+        "dt": 0.1,
+        "pos": [
+          -2.1,
+          0.26,
+          1.5
+        ],
+        "rotY": 0.5
+      }
     },
     {
       "char": "paco",
-      "text": "Tranquilo. En cinco minutos sube a por otro cubo.",
-      "react": {
-        "barry": "fall"
-      }
+      "text": "Tranquilo. En cinco minutos sube a por otro cubo."
     }
   ],
   "shots": [
@@ -172,8 +180,8 @@
       "type": "insert",
       "id": "sangria",
       "pos": [
-        0.75,
-        1.25,
+        1.45,
+        1.65,
         1
       ]
     },
@@ -191,9 +199,9 @@
       "type": "insert",
       "id": "paella",
       "pos": [
-        -0.55,
-        1.3,
-        1.05
+        0.2,
+        1.75,
+        1
       ]
     },
     {
@@ -217,18 +225,38 @@
     },
     {
       "line": 8,
+      "offset": -0.27,
       "type": "wide",
       "pos": [
-        -0.6,
-        1.9,
-        6.8
+        -0.9,
+        1.7,
+        6.6
       ],
       "target": [
-        -0.4,
-        0.9,
-        0.8
+        -1.2,
+        0.6,
+        1
       ],
       "fov": 46
+    },
+    {
+      "line": 8,
+      "offset": 0.69,
+      "type": "insert",
+      "id": "flotador",
+      "pos": [
+        -1.2,
+        1.35,
+        3.1
+      ]
+    },
+    {
+      "line": 8,
+      "offset": 2.2,
+      "type": "slowZoom",
+      "char": "paco",
+      "from": 1.7,
+      "to": 1.15
     }
   ],
   "tints": [
@@ -240,5 +268,6 @@
       "start": 0,
       "end": "end"
     }
-  ]
+  ],
+  "fadeOut": 0.5
 }

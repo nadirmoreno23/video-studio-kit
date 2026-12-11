@@ -10,7 +10,7 @@ const reg = JSON.parse(fs.readFileSync(path.join(HERE, 'assets/models/ps2/ps2Cha
 const script = JSON.parse(fs.readFileSync(path.join(HERE, scene), 'utf8'))
 const propSrc = fs.readFileSync(path.join(HERE, 'lib/ps2/ps2Props.js'), 'utf8')
 const LIB = {}; for (const m of propSrc.matchAll(/^\s{2}(\w+): \{ kind: '(\w+)'/gm)) LIB[m[1]] = m[2]
-const LOGOS = ['flag_uk', 'flag_es', 'crest', 'text']
+const LOGOS = ['flag_uk', 'flag_es', 'crest', 'stripes', 'text']
 const ids = [...new Set([...Object.keys(script.cast), ...script.dialogue.map((d) => d.char)])]
 const has = (f) => fs.existsSync(path.join(HERE, f))
 const tag = (ok) => (ok ? 'OK     ' : 'MISSING')

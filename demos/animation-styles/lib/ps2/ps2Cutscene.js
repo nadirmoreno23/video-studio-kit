@@ -20,7 +20,7 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
   if (!real) console.warn(`[ps2] no matching voice.json: using estimated dialogue timing (run: node voice-cine.mjs ${scenePath})`)
   const total = totalSeconds(lines)
 
-  const { scene, set } = buildStage(THREE, script.set)
+  const { scene, set, fx } = buildStage(THREE, script.set)
   const chars = {}, props = {}, animators = {}
   const ids = [...new Set([...Object.keys(script.cast), ...script.dialogue.map((d) => d.char)])]
   for (const id of ids) {
@@ -32,7 +32,7 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
     if (to) me.rotation.y = Math.atan2(to.x - me.position.x, to.z - me.position.z); else me.rotation.y = p.rotY || 0
     chars[id].baseY = me.rotation.y
   }
-  for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry, p); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; props[id] = pr; scene.add(pr.root) }
+  for (const [id, p] of Object.entries(script.props || {})) { const pr = await loadProp(THREE, id, registry, p); pr.root.position.set(...p.pos); if (p.rotY) pr.root.rotation.y = p.rotY; pr.spec = p; props[id] = pr; scene.add(pr.root) }
 
   // ---- animation cues: speaker talks during their line, then back to idle; "react" gives listeners a clip ----------
   const cues = Object.fromEntries(ids.map((id) => [id, [{ t: 0, anim: 'idle' }]])), moves = []   // moves: an actor is placed somewhere new from time t on
@@ -71,11 +71,30 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
   const cam = new THREE.PerspectiveCamera(36, lw / lh, 0.05, 80)
   const post = new PS2Post({ lw, lh })
   const subs = new Subtitles(lines)
+  // props may move and appear on a timeline: path {from, to, start, end} (a pack walks across, facing where it goes), appear / vanish in seconds.
+  // Library props with a userData.tick(t, { moving }) animate themselves (legs, jaw, flames) as a pure function of t.
+  // any time here may be seconds or { line, offset }: it then follows the real voice timing of that dialogue line
+  const tm = (v) => (v && typeof v === 'object' ? (lines[Math.min(lines.length - 1, v.line)]?.start ?? 0) + (v.offset || 0) : v)
+  const place = (t) => {
+    for (const pr of Object.values(props)) {
+      const p = pr.spec, root = pr.root; let moving = false
+      root.visible = !((p.appear != null && t < tm(p.appear)) || (p.vanish != null && t >= tm(p.vanish)))
+      if (p.path) {
+        const a = p.path.from || p.pos, b = p.path.to || p.pos, s = tm(p.path.start ?? 0), e = p.path.end === 'end' || p.path.end == null ? total : tm(p.path.end)
+        const u = Math.max(0, Math.min(1, (t - s) / Math.max(0.01, e - s))); moving = t > s && t < e
+        root.position.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u)
+        if (p.path.face !== false) root.rotation.y = Math.atan2(b[0] - a[0], b[2] - a[2]) + (p.rotY || 0)
+      }
+      root.traverse((o) => { if (o.userData?.tick) o.userData.tick(t, { moving }) })
+    }
+  }
+  const lighting = (script.lighting || []).map((x) => ({ ...x, at: tm(x.at ?? { line: x.line ?? 0, offset: x.offset }), end: x.end === 'end' || x.end == null ? 'end' : tm(x.end) }))
   const tints = (script.tints || []).map((x) => ({ ...x, end: x.end === 'end' ? total : x.end }))
 
   return {
     total, lines, chars, props, scene, cam,
     draw(t, ctx) {
+      place(t); fx.update(t, lighting, total)
       // actors
       const { char: speaker, e } = talkEnergy(lines, voice?.env ? voice : null, t)
       for (const id of ids) {

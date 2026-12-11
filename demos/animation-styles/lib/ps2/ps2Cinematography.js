@@ -40,7 +40,7 @@ export class Cinematography {
   closeUp(id, o = {}) { return { type: 'closeUp', id, fov: o.fov || 30, dist: o.dist || 1.7, side: o.side ?? 0.25, drift: o.drift ?? 0.05 } }
   overShoulder(speaker, listener, o = {}) { return { type: 'overShoulder', speaker, listener, fov: o.fov || 32, back: o.back || 1.15, side: o.side ?? 0.45, up: o.up ?? 0.28, dist: o.dist || 2.7, angle: o.angle ?? 13, rise: o.rise ?? 0.42 } }
   wide(o = {}) { return { type: 'wide', fov: o.fov || 44, pos: o.pos, target: o.target } }
-  insert(propId, o = {}) { return { type: 'insert', id: propId, fov: o.fov || 34, dist: o.dist || 0.8, up: o.up ?? 0.35 } }
+  insert(propId, o = {}) { return { type: 'insert', id: propId, fov: o.fov || 34, dist: o.dist || 0.8, up: o.up ?? 0.35, pos: o.pos, target: o.target } }
   slowZoom(id, o = {}) { return { type: 'slowZoom', id, fov: o.fov || 30, from: o.from || 2.6, to: o.to || 1.0, roll: o.roll ?? 0.02 } }
 
   // returns { pos, look, fov, roll } for shot s, u seconds into it, dur seconds long
@@ -76,7 +76,7 @@ export class Cinematography {
     }
     if (s.type === 'insert') {
       const p = this._pos(s.id), pos = s.pos ? V(...s.pos) : p.clone().add(V(0.25, s.up + 0.1 - k * 0.04, s.dist))
-      return { pos, look: p.clone().setY(p.y + 0.05), fov: s.fov }
+      return { pos, look: s.target ? V(...s.target) : p.clone().setY(p.y + 0.05), fov: s.fov }
     }
     // wide: sees everyone in the set from a gentle high angle, slow lateral drift
     const ids = Object.keys(this.w.chars), c = V(0, 0, 0)

@@ -41,6 +41,19 @@ them up ("costumes") and plays the same universal animations on all of them.
   scene `sangria_bucket paella_pan flamingo_float gold_sack`. Scene props: `"props": { "flotador": { "prop": "flamingo_float", "pos": [x, y, z], "rotY": 0.6, "scale": 1 } }`.
   A new prop is one function in `LIB`, or a `.glb` through the ingest script.
 
+### Set `jurassic` and "Segarro en el Jurasico"
+`"set": "jurassic"`: Cretaceous jungle at sunset (ground y = 0, orange sky dome, dense warm fog, low-poly palms/ferns/cycads, a smoking volcano far behind) with a dirt-and-stone
+path running along z (x -1.5..1.5): actors stand beside it, creatures cross it along x. Same PS2 look as every set (nearest textures, matte Phong, fog, dither, no HUD).
+- **Props** (all `kind: 'scene'`, built in code): `trex` (4 m, mouth open, short arms, jaw/head idle motion), `triceratops` (scared face, trembles), `raptors_pack` (3 raptors, legs swing while the
+  pack moves), `meteorite` (smoking crater + glowing rock + flickering warm point light). They face +z at `rotY` 0.
+- **Accessories**: `bandolera` (body, cross-body black bag), `segarro` (head, cigarette in the mouth, lit tip), `segarro_mano` and `lighter` (hand, bone `rightHand`).
+- **Prop timeline** (`props.<id>`): `path: { from, to, start, end }` (walks and faces where it goes), `appear`, `vanish`. Every time is seconds or `{ "line": n, "offset": s }` (follows the real voice).
+- **Lighting**: `"lighting": [{ "state": "meteor_flash", "line": 5, "offset": 0.2, "end": "end" }]`: orange pop, red sky, shorter fog, dark smoke pall and a hot light.
+- **`segarro`** (registry character): `actor_segarro.glb` if it exists in `characters/` (`preferModel`), otherwise automatically `actor_male_casual` in black (`shirt`/`pants`/`shoes`), with the `stripes` chest logo
+  (white tracksuit stripes) and `attach: ["bandolera", "segarro"]`. The casual actor's shirt is short-sleeved: sleeves/leg stripes would need a dedicated model.
+- Demo: `scenes/segarro-en-el-jurasico.json` (`node ps2-check.mjs scenes/segarro-en-el-jurasico.json`, then `voice-cine.mjs ... --dry` and `render.cjs stills ... --story stories/segarro-en-el-jurasico.json`).
+- Shots: `insert` and `wide` take `pos` and `target` (camera position and look-at point) and `fov`; frame tall creatures with them.
+
 ### Animations shared by every actor
 Universal names: `idle talk angry shock walk run fall point wave cheer punch hit` (`animMap` in the registry). Clips live once in `assets/models/ps2/animations/` (`kaykit_rig_medium.glb`, 76 clips)
 and are retargeted to each actor's bones by role+side at load (`retargetClip` in `ps2Rig.js`), so a Mixamo-named rig plays them too.

@@ -6,7 +6,8 @@
 
 - **Cast:** four base archetypes in `demos/animation-styles/assets/models/ps2/ps2Characters.json`: `actor_male_casual`, `actor_male_worker`, `actor_male_suit`, `actor_female_casual`. They share one skeleton and one animation library (`assets/models/ps2/animations/`: idle, talk, angry, shock, walk, fall; point/wave are procedural). A character is a name + archetype + voice; any scene can add new ones.
 - **A video is a JSON** (`scenes/<name>.json`, see `demos/animation-styles/PS2-CINEMATICS.md`): `set`, `cast` (`base`, `pos`, `face`, `outfit.colors`, `outfit.logo`, `attach`), `props`, `dialogue` (`char`, `text`, `anim`, `react`, `then`), `shots`, `anims`, `tints`. Archetypes whose clothes are baked into the texture only recolour hair: dress those with `attach` and `logo`.
-- **Accessories** (`lib/ps2/ps2Props.js`): head `sunglasses crown cap visor helmet`; hand `beer_mug phone torch clipboard`; body `towel`; scene `sangria_bucket paella_pan flamingo_float gold_sack`.
+- **Accessories** (`lib/ps2/ps2Props.js`): head `sunglasses crown cap visor helmet segarro`; hand `beer_mug phone torch clipboard lighter segarro_mano`; body `towel bandolera`; scene `sangria_bucket paella_pan flamingo_float gold_sack trex triceratops raptors_pack meteorite`.
+- **Sets** (`lib/ps2/ps2Set.js`): `chiringuito` (default) and `jurassic` (ground y 0, path along z; `lighting: [{ state: "meteor_flash", line, offset }]`, props with `path`/`appear`/`vanish`). The `segarro` character (black tracksuit + `bandolera` + `segarro`) is in the registry; demo scene `scenes/segarro-en-el-jurasico.json`.
 - **Order of work:**
   1. write the scene JSON;
   2. `node ps2-check.mjs`;

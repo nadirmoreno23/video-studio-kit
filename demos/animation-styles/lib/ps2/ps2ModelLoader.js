@@ -237,6 +237,9 @@ function logoTexture(THREE, spec) {
     x.fillStyle = '#c8102e'; x.fillRect(w / 2 - 3.5, 0, 7, h); x.fillRect(0, h / 2 - 3, w, 6)
   } else if (o.kind === 'flag_es') {
     x.fillStyle = '#c60b1e'; x.fillRect(0, 0, W, H); x.fillStyle = '#ffc400'; x.fillRect(0, H / 4, W, H / 2)
+  } else if (o.kind === 'stripes') {
+    // three white tracksuit stripes, leaning (colours: [stripe])
+    x.clearRect(0, 0, W, H); x.fillStyle = col[0] || '#f4f4f4'; for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(6 + i * 11, 0); x.lineTo(12 + i * 11, 0); x.lineTo(6 + i * 11 + 10, H); x.lineTo(i * 11 + 4, H); x.closePath(); x.fill() }
   } else if (o.kind === 'crest') {
     const a = col[0] || '#0b2a5b', b = col[1] || '#d9b53a'
     x.clearRect(0, 0, W, H); x.fillStyle = b; x.beginPath(); x.moveTo(10, 1); x.lineTo(38, 1); x.lineTo(38, 17); x.quadraticCurveTo(38, 27, 24, 31); x.quadraticCurveTo(10, 27, 10, 17); x.closePath(); x.fill()
@@ -348,7 +351,9 @@ export async function loadCharacter(THREE, id, registry, cast = {}) {
   const root = new THREE.Group(); root.name = `char:${id}`
   let own = {}, fallback = false, mats = [], zt = null, mz = {}, model = null
   let gltf = null
-  try { gltf = await loadGLB(THREE, def.modelPath) } catch (e) { console.warn(`[ps2] ${id}: could not read ${def.modelPath}: ${e.message}`) }
+  // preferModel: a dedicated .glb for this character if it exists in the repo, else the archetype's own model + the registry outfit/attach
+  if (def.preferModel) { try { gltf = await loadGLB(THREE, def.preferModel) } catch { gltf = null } if (gltf) def.modelPath = def.preferModel }
+  if (!gltf) try { gltf = await loadGLB(THREE, def.modelPath) } catch (e) { console.warn(`[ps2] ${id}: could not read ${def.modelPath}: ${e.message}`) }
   if (gltf) {
     model = SkeletonUtils.clone(gltf.scene); root.add(model)
     for (const c of gltf.animations || []) own[c.name] = c

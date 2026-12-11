@@ -114,6 +114,135 @@ export const LIB = {
     const lbl = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), new T.MeshPhongMaterial({ map: label(T, '€', '#9a7340', '#f2c200'), shininess: 6, specular: 0x0c0c0c })); lbl.position.set(0, 0.22, 0.205); g.add(lbl); void sack
     for (let i = 0; i < 6; i++) k.cyl(g, 0.04, 0.04, 0.012, '#f2c200', 0.25 + (i % 3) * 0.07, 0.006 + Math.floor(i / 3) * 0.012, 0.12 - i * 0.05, 8, null, { emit: '#a07a00' })
     return g } },
+  // ================= SEGARRO EN EL JURASICO =================================================================================
+  // ---- body: cross-body bag, origin at the chest anchor, +z = front, +y up (authored for a 0.36 m wide torso) ----------------
+  bandolera: { kind: 'body', attach: { bone: 'chest', anchor: 'chest', off: [0, 0.12, -0.02] }, build(T) {
+    const k = kit(T), g = new T.Group(), blk = '#16161a', flap = '#2a2a30'
+    // strap: right shoulder (x +0.11) to left hip (x -0.2), a band on the front and one on the back
+    const ang = -0.5, len = 0.7
+    for (const z of [0.115, -0.115]) k.box(g, 0.04, len, 0.012, blk, -0.045, -0.12, z, [0, 0, ang])
+    k.box(g, 0.05, 0.05, 0.25, blk, 0.115, 0.2, 0, [0, 0, 0])                   // strap over the shoulder
+    // the bag itself rests on the left hip
+    k.box(g, 0.2, 0.17, 0.09, blk, -0.2, -0.42, 0); k.box(g, 0.21, 0.07, 0.095, flap, -0.2, -0.36, 0); k.box(g, 0.03, 0.035, 0.1, '#8a8e96', -0.2, -0.385, 0, null, { shine: 30 })
+    k.box(g, 0.02, 0.015, 0.1, '#e8e8e8', -0.2, -0.47, 0)
+    return g } },
+  // ---- head: cigarette in the corner of the mouth. Origin at the lips, +z forward. Chunky on purpose: a real one would be 1 pixel at PS2 resolution
+  segarro: { kind: 'head', attach: { bone: 'head', anchor: 'eyes', off: [0.035, -0.15, 0.055], scale: 1.3 }, build(T) {
+    const k = kit(T), g = new T.Group(), q = new T.Group(), R = Math.PI / 2 + 0.2
+    k.cyl(q, 0.0085, 0.0085, 0.09, '#f1eee4', 0, 0.06, 0, 6)                       // paper
+    k.cyl(q, 0.0092, 0.0092, 0.03, '#d99a4a', 0, 0.0, 0, 6)                        // filter
+    k.cyl(q, 0.0088, 0.0088, 0.012, '#ff5a10', 0, 0.111, 0, 6, null, { emit: '#ff4000' })   // lit end
+    k.cyl(q, 0.0082, 0.0082, 0.008, '#7a7a7a', 0, 0.12, 0, 6)                      // ash
+    q.rotation.x = R; q.position.set(0, 0, 0.012); g.add(q)
+    return g } },
+  // same cigarette held between the fingers: origin at the grip
+  segarro_mano: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.8 }, build(T) {
+    const k = kit(T), g = new T.Group(), q = new T.Group()
+    k.cyl(q, 0.0085, 0.0085, 0.09, '#f1eee4', 0, 0.06, 0, 6); k.cyl(q, 0.0092, 0.0092, 0.03, '#d99a4a', 0, 0.0, 0, 6)
+    k.cyl(q, 0.0088, 0.0088, 0.012, '#ff5a10', 0, 0.111, 0, 6, null, { emit: '#ff4000' }); k.cyl(q, 0.0082, 0.0082, 0.008, '#7a7a7a', 0, 0.12, 0, 6)
+    q.rotation.z = 1.0; q.position.set(0.02, 0.01, 0); g.add(q)
+    return g } },
+  // ---- hand: classic flip lighter with a flame; origin at the grip, +y up ------------------------------------------------------
+  lighter: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.9 }, build(T) {
+    const k = kit(T), g = new T.Group(), steel = '#c9ccd4'
+    k.box(g, 0.036, 0.056, 0.014, steel, 0, 0, 0, null, { shine: 30 }); k.box(g, 0.038, 0.022, 0.016, '#b4b8c0', 0, 0.039, 0, null, { shine: 30 })
+    k.cyl(g, 0.009, 0.009, 0.02, '#3a3a40', 0, 0.058, 0, 6)
+    k.cone(g, 0.013, 0.05, '#ff8a1a', 0, 0.09, 0, 5, null, { emit: '#ff5a00' }); k.cone(g, 0.0075, 0.032, '#ffe14a', 0, 0.083, 0, 4, null, { emit: '#ffd000' })
+    g.userData.flicker = true
+    return g } },
+
+  // ---- scene creatures: low-poly, flat matte colour + NearestFilter noise, built facing +z, feet on y = 0 ------------------------------
+  // trex: 4 m tall, mouth wide open, tiny arms. userData.tick(t) breathes and swings the jaw a little.
+  trex: { kind: 'scene', build(T) {
+    const k = kit(T), g = new T.Group(), skin = '#4f6e3a', dark = '#2f4a28', belly = '#c2b172', tooth = '#f1ead2'
+    k.sph(g, 1, skin, 0, 2.05, -0.6, [0.78, 0.88, 1.55]); k.sph(g, 1, belly, 0, 1.78, -0.3, [0.6, 0.68, 1.35])
+    k.cone(g, 0.64, 3.2, skin, 0, 1.9, -3.55, 7, [-Math.PI / 2 - 0.1, 0, 0])               // tail
+    for (let i = 0; i < 6; i++) k.cone(g, 0.11, 0.3, dark, 0, 2.98 - i * 0.12 + (i > 3 ? -0.1 : 0), 0.4 - i * 0.55, 4)   // back spikes
+    for (const s of [-1, 1]) {
+      k.sph(g, 1, skin, s * 0.64, 1.55, -0.55, [0.5, 0.88, 0.72])                             // thigh
+      k.cyl(g, 0.21, 0.15, 1.0, skin, s * 0.64, 0.78, -0.4, 7, [0.35, 0, 0])                  // shin
+      k.box(g, 0.36, 0.14, 0.7, skin, s * 0.64, 0.07, -0.1)                                   // foot
+      for (let j = 0; j < 3; j++) k.cone(g, 0.075, 0.32, tooth, s * 0.64 + (j - 1) * 0.13, 0.1, 0.34, 4, [Math.PI / 2, 0, 0])
+      k.cyl(g, 0.06, 0.09, 0.55, skin, s * 0.54, 2.3, 0.95, 6, [1.0, 0, 0])                    // short arm
+      for (let j = 0; j < 2; j++) k.cone(g, 0.03, 0.16, tooth, s * 0.54 + (j - 0.5) * 0.07, 2.12, 1.2, 4, [Math.PI / 2, 0, 0])
+    }
+    k.cyl(g, 0.4, 0.6, 1.3, skin, 0, 2.95, 0.95, 8, [0.55, 0, 0])                              // neck
+    const head = new T.Group(); head.position.set(0, 0, 0); g.add(head)
+    k.box(head, 0.8, 0.56, 1.25, skin, 0, 3.58, 1.85); k.box(head, 0.62, 0.4, 0.32, skin, 0, 3.5, 2.55); k.box(head, 0.92, 0.14, 0.5, dark, 0, 3.92, 1.5)
+    for (const s of [-1, 1]) { k.sph(head, 0.1, '#e8c030', s * 0.41, 3.8, 1.72); k.sph(head, 0.048, '#111111', s * 0.46, 3.8, 1.8); k.box(head, 0.06, 0.04, 0.05, dark, s * 0.2, 3.5, 2.7) }
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.cone(head, 0.045, 0.17, tooth, s * 0.3, 3.2, 1.4 + i * 0.22, 4, [Math.PI, 0, 0])
+    const jaw = new T.Group(); jaw.position.set(0, 3.3, 1.25); g.add(jaw)                       // pivot at the hinge; opened 0.5 rad
+    k.box(jaw, 0.62, 0.2, 1.1, skin, 0, -0.02, 0.55); k.box(jaw, 0.4, 0.06, 0.9, '#a02030', 0, 0.08, 0.52)
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) k.cone(jaw, 0.04, 0.15, tooth, s * 0.25, 0.14, 0.25 + i * 0.19, 4)
+    jaw.rotation.x = 0.5
+    g.userData.tick = (t) => { jaw.rotation.x = 0.5 + Math.sin(t * 3.1) * 0.06; g.position.y = 0; head.position.y = Math.sin(t * 1.6) * 0.02 }
+    return g } },
+  // triceratops: about 3.6 m long, 1.8 m high, scared/uncomfortable face (round white eyes with tiny pupils, worried brows, a sweat drop)
+  triceratops: { kind: 'scene', build(T) {
+    const k = kit(T), g = new T.Group(), skin = '#76876a', frill = '#b5603f', horn = '#efe6c8', dark = '#1b1b1b'
+    k.sph(g, 1, skin, 0, 1.2, -0.5, [0.92, 0.82, 1.55]); k.sph(g, 1, '#a9b38a', 0, 0.95, -0.35, [0.7, 0.55, 1.3])
+    k.cone(g, 0.4, 1.5, skin, 0, 1.05, -2.5, 6, [-Math.PI / 2 - 0.12, 0, 0])
+    for (const [x, z] of [[-0.66, 0.55], [0.66, 0.55], [-0.66, -1.35], [0.66, -1.35]]) { k.cyl(g, 0.24, 0.27, 0.85, skin, x, 0.43, z, 7); k.box(g, 0.4, 0.1, 0.46, '#4e5a44', x, 0.05, z + 0.05) }
+    // head, beak, frill with spots
+    k.box(g, 0.92, 0.78, 0.95, skin, 0, 1.3, 1.45); k.box(g, 0.5, 0.4, 0.42, '#c9b27a', 0, 1.12, 2.1); k.cone(g, 0.12, 0.3, '#c9b27a', 0, 1.2, 2.4, 4, [Math.PI / 2, 0, 0])
+    const fr = k.cyl(g, 0.95, 0.95, 0.12, frill, 0, 1.78, 0.85, 8, [Math.PI / 2 - 0.4, 0, 0]); fr.scale.set(1, 1, 1.05)
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(g, 0.07, 0.18, '#7a3a28', Math.cos(a) * 0.92, 1.78 + Math.sin(a) * 0.5 * 0.92 - 0.08, 0.85 - Math.sin(a) * 0.15, 4) }
+    for (const [x, y, z] of [[0.3, 1.9, 0.78], [-0.4, 1.7, 0.82], [0.0, 2.05, 0.72], [0.52, 1.6, 0.86], [-0.2, 1.5, 0.9]]) k.cyl(g, 0.07, 0.07, 0.02, '#f2d27a', x, y, z + 0.04, 6, [Math.PI / 2 - 0.4, 0, 0])
+    for (const s of [-1, 1]) k.cone(g, 0.1, 0.95, horn, s * 0.34, 1.95, 1.7, 5, [0.95, 0, s * 0.12])     // brow horns
+    k.cone(g, 0.11, 0.38, horn, 0, 1.55, 2.0, 5, [0.9, 0, 0])                                          // nose horn
+    // the face: wide eyes, tiny pupils, brows slanted up towards the middle, small wobbly mouth, one sweat drop
+    for (const s of [-1, 1]) {
+      k.sph(g, 0.15, '#fbfbf2', s * 0.47, 1.45, 1.78); k.sph(g, 0.05, dark, s * 0.5, 1.43, 1.92); k.box(g, 0.26, 0.05, 0.05, dark, s * 0.46, 1.69, 1.8, [0, 0, -s * 0.45])
+    }
+    const mouth = k.box(g, 0.34, 0.07, 0.04, dark, 0, 1.0, 2.33, [0, 0, 0.12]); k.sph(g, 0.05, '#7fb8ff', 0.66, 1.78, 1.62, [0.7, 1.2, 0.7])
+    g.userData.tick = (t) => { mouth.rotation.z = Math.sin(t * 9) * 0.18; g.rotation.z = Math.sin(t * 7) * 0.012 }   // a little trembling
+    return g } },
+  // raptors_pack: 3 velociraptors in single file, walking along the pack's +z. Aim them with props.<id>.path (the engine turns the pack to face its motion).
+  raptors_pack: { kind: 'scene', build(T) {
+    const k = kit(T), g = new T.Group(), legs = [], bobs = []
+    const raptor = (col, stripe, ox, oz, sc, ph) => {
+      const r = new T.Group(), tooth = '#f1ead2'
+      k.sph(r, 1, col, 0, 0.8, 0, [0.2, 0.27, 0.5]); k.cone(r, 0.14, 1.2, col, 0, 0.78, -1.0, 5, [-Math.PI / 2 - 0.05, 0, 0])
+      for (const z of [-0.22, 0, 0.22]) k.box(r, 0.3, 0.04, 0.08, stripe, 0, 1.05 - Math.abs(z) * 0.2, z); for (const z of [-0.7, -1.0]) k.box(r, 0.12, 0.04, 0.08, stripe, 0, 0.82, z)
+      k.cyl(r, 0.07, 0.1, 0.5, col, 0, 1.12, 0.46, 6, [0.8, 0, 0]); k.box(r, 0.17, 0.15, 0.36, col, 0, 1.33, 0.76); k.box(r, 0.12, 0.04, 0.3, col, 0, 1.22, 0.8, [0.2, 0, 0])
+      for (const s of [-1, 1]) { k.sph(r, 0.032, '#f2c200', s * 0.088, 1.37, 0.72); k.sph(r, 0.016, '#111111', s * 0.1, 1.37, 0.75); for (let j = 0; j < 3; j++) k.cone(r, 0.012, 0.05, tooth, s * 0.05, 1.21, 0.7 + j * 0.08, 3, [Math.PI, 0, 0]) }
+      for (const s of [-1, 1]) {
+        const lg = new T.Group(); lg.position.set(s * 0.14, 0.78, 0); r.add(lg)
+        k.cyl(lg, 0.075, 0.05, 0.42, col, 0, -0.14, 0.05, 6, [-0.35, 0, 0]); k.cyl(lg, 0.04, 0.03, 0.42, col, 0, -0.45, -0.02, 5, [0.3, 0, 0])
+        k.box(lg, 0.07, 0.04, 0.22, col, 0, -0.74, 0.08); k.cone(lg, 0.022, 0.12, tooth, 0, -0.68, 0.2, 4, [Math.PI / 2 + 0.9, 0, 0])   // sickle claw
+        legs.push({ lg, s, ph })
+        k.cyl(r, 0.03, 0.04, 0.3, col, s * 0.18, 0.85, 0.34, 4, [1.0, 0, 0]); k.cone(r, 0.015, 0.1, tooth, s * 0.18, 0.74, 0.5, 3, [Math.PI / 2, 0, 0])
+      }
+      r.position.set(ox, 0, oz); r.scale.setScalar(sc); g.add(r); bobs.push({ r, ph })
+    }
+    raptor('#b5651d', '#3a2a1a', 0, 0, 1.0, 0); raptor('#8a8f3a', '#2b3016', 0.7, -1.4, 0.92, 2.1); raptor('#a64a2a', '#2a1410', -0.6, -2.5, 0.86, 4.2)
+    // tick(t, { moving }): legs swing and bodies bob only while the pack is on the move; at rest they just breathe
+    g.userData.tick = (t, o = {}) => {
+      const m = o.moving ? 1 : 0
+      for (const { lg, s, ph } of legs) lg.rotation.x = Math.sin(t * 10 + ph + (s > 0 ? Math.PI : 0)) * 0.75 * m
+      for (const { r, ph } of bobs) r.position.y = m ? Math.abs(Math.sin(t * 10 + ph)) * 0.06 : Math.sin(t * 2 + ph) * 0.006
+    }
+    return g } },
+  // meteorite: smoking crater with a giant glowing rock and a warm point light (flickers deterministically with t)
+  meteorite: { kind: 'scene', build(T) {
+    const k = kit(T), g = new T.Group()
+    const ico = (r, c, x, y, z, sc, o, det = 0) => { const m = new T.Mesh(new T.IcosahedronGeometry(r, det), k.mat(c, o)); m.position.set(x, y, z); if (sc) m.scale.set(...sc); g.add(m); return m }
+    k.cyl(g, 2.6, 2.9, 0.12, '#1c1411', 0, 0.06, 0, 10)                                       // scorched ground
+    k.tor(g, 2.1, 0.42, '#4a3626', 0, 0.28, 0, [Math.PI / 2, 0, 0], Math.PI * 2, { noise: 40 }) // crater rim
+    for (let i = 0; i < 9; i++) { const a = i * 0.7; ico(0.22 + (i % 3) * 0.1, i % 2 ? '#5a4632' : '#3a2c22', Math.cos(a) * 2.5, 0.2, Math.sin(a) * 2.5) }
+    const rock = ico(1.25, '#ff6a20', 0, 1.0, 0, [1, 0.9, 1.05], { emit: '#ff3a00' }); rock.rotation.set(0.4, 0.6, 0.2)
+    const crust = ico(1.3, '#3a2420', 0, 1.05, 0, [0.92, 0.82, 0.98], { noise: 40 }); crust.rotation.set(1.1, 0.2, 0.5)   // dark crust patches over the glow
+    ico(0.5, '#ffb030', 0.5, 1.7, 0.4, null, { emit: '#ff8a00' }); ico(0.35, '#ff4a10', -0.7, 0.55, 0.9, null, { emit: '#ff2a00' })
+    const smoke = [], sm = k.mat('#5a504a', { noise: 20 }); sm.transparent = true; sm.depthWrite = false
+    for (let i = 0; i < 6; i++) { const s = new T.Mesh(new T.IcosahedronGeometry(0.5, 0), sm); g.add(s); smoke.push(s) }
+    const emb = []; for (let i = 0; i < 10; i++) { const e = new T.Mesh(new T.BoxGeometry(0.07, 0.07, 0.07), k.mat('#ffb030', { emit: '#ff8a00' })); g.add(e); emb.push(e) }
+    const light = new T.PointLight(0xff6a1a, 3.2, 16, 1.3); light.position.set(0, 1.9, 1.2); g.add(light)
+    g.userData.tick = (t) => {
+      smoke.forEach((s, i) => { const u = (t * 0.22 + i / smoke.length) % 1; s.position.set(Math.sin(i * 2.1 + u * 3) * 0.6 + u * 0.8, 1.8 + u * 4.2, Math.cos(i * 1.7) * 0.6); s.scale.setScalar(0.35 + u * 1.1); sm.opacity = 0.75 })
+      emb.forEach((e, i) => { const u = (t * 0.5 + i / emb.length) % 1; e.position.set(Math.sin(i * 3.3) * (0.8 + u), 1.4 + u * 3, Math.cos(i * 2.9) * (0.8 + u)); e.scale.setScalar(1 - u) })
+      light.intensity = 3.2 + Math.sin(t * 13) * 0.5 + Math.sin(t * 29) * 0.3
+    }
+    return g } },
 }
 
 export const propNames = () => Object.keys(LIB)

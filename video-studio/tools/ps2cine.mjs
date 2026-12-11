@@ -22,7 +22,14 @@ function propLib() {
   for (const m of src.matchAll(/^  ([a-z_]+): \{ kind: '(head|hand|body|scene)'(?:, attach: \{ bone: '(\w+)')?/gm)) out[m[1]] = { kind: m[2], bone: m[3] || null };
   return out;
 }
-const STAGES = ['chiringuito'];   // sets in lib/ps2/ps2Set.js
+// sets in lib/ps2/ps2Set.js (read from `const STAGES = { a, b }`, so a new set appears here by itself) + how to place things in each one
+const STAGES = (() => { const m = fs.readFileSync(path.join(DEMO, 'lib/ps2/ps2Set.js'), 'utf8').match(/^const STAGES = \{([^}]*)\}/m); return m ? m[1].split(',').map((s) => s.trim()).filter(Boolean) : ['chiringuito']; })();
+const LIGHT_STATES = ['meteor_flash'];   // "lighting" states (lib/ps2/ps2Set.js LIGHT_STATES)
+const STAGE_INFO = {
+  chiringuito: { y: 0.12, xMax: 2.6, text: 'beach bar. y is always 0.12 (the deck). The bar/counter runs along z -0.4: the barman stands behind it (z about -1.05), customers in front (z 0 to 1.5). Keep x between -2 and 2. On the bar the top is y 1.11; on the deck y 0.12.' },
+  jurassic: { y: 0, xMax: 7, text: 'Cretaceous jungle at sunset with a smoking volcano far behind. Ground is y 0. A dirt-and-stone path (the prehistoric "pavement") runs along z through the middle of the picture (x -1.5..1.5, z +6 to -30). Put the actors beside it (x -3.5 to -2, z 1 to 3, rotY about 0.4 so they look into the scene). Dinosaurs live behind them (z -3 to -8, x -6 to 6; a prop with rotY 0 faces the camera, give rotY about -0.7 / 0.5 to turn it towards the actors). Use shot pos/target (wide / insert) to frame creatures: the camera usually sits at z 7 to 10.5, y 1.4 to 2.4.' },
+};
+const stageInfo = (s) => STAGE_INFO[s] || STAGE_INFO[STAGES[0]];
 const SHOTS = ['wide', 'closeUp', 'overShoulder', 'slowZoom', 'insert'];
 const ANIMS = ['idle', 'talk', 'angry', 'shock', 'walk', 'fall', 'point', 'wave', 'run', 'cheer', 'punch', 'hit'];
 const ZONES = ['skin', 'hair', 'shirt', 'pants', 'shoes', 'belt', 'trim'];
@@ -44,15 +51,18 @@ ${c.archetypes.map((a) => `- ${a.id}: ${a.label}. Recolourable zones: ${a.zones.
 Names already known to the engine (use their id as the cast id to inherit base + ElevenLabs voice; any new id is fine, it gets a voice of its own): ${c.names.map((n) => `${n.id} = ${n.base}${n.voice ? ` (${n.voice})` : ''}`).join('; ')}.
 Universal animations (every archetype plays all of them): ${c.anims.join(', ')}.
 Accessories: head: ${Object.entries(c.props).filter(([, v]) => v.kind === 'head').map(([k]) => k).join(', ')}. hand: ${Object.entries(c.props).filter(([, v]) => v.kind === 'hand').map(([k]) => k).join(', ')} (bone rightHand or leftHand). body: ${Object.entries(c.props).filter(([, v]) => v.kind === 'body').map(([k]) => k).join(', ')}. scene props (for "props"): ${Object.entries(c.props).filter(([, v]) => v.kind === 'scene').map(([k]) => k).join(', ')}.
-Sets: ${c.stages.join(', ')}.
+Sets:
+${c.stages.map((s) => `- ${s}: ${stageInfo(s).text}`).join('\n')}
+Scene creatures and set pieces (use them as "props"): ${Object.entries(c.props).filter(([, v]) => v.kind === 'scene').map(([k]) => k).join(', ')}. Jurassic ones: trex (4 m, mouth open, tiny arms), triceratops (scared face), raptors_pack (3 velociraptors; make them cross with props.<id>.path), meteorite (smoking crater with a glowing rock; give it "appear" so it lands at the end). Accessories for the tracksuit character "segarro" (already a known name: black tracksuit, bandolera + segarro): bandolera (body), segarro (head, cigarette in the mouth), segarro_mano and lighter (hand, bone rightHand).
 
 The "cine" object (this is what the engine plays, with no manual retouching):
 - set: one of the sets above.
-- cast: { id: { base, pos:[x,y,z], face:"otherId", outfit:{ colors:{ zone:"#rrggbb" }, logo:{ kind:"flag_uk|flag_es|crest|text", size:0.2, text? } }, attach:[ "sunglasses" | { prop, bone?, scale?, off?:[x,y,z] } ] } }. y is always 0.12 (the deck). The bar/counter runs along z -0.4: the barman stands behind it (z about -1.05), customers in front (z 0 to 1.5). Keep x between -2 and 2.
+- cast: { id: { base, pos:[x,y,z], face:"otherId" | rotY:radians, outfit:{ colors:{ zone:"#rrggbb" }, logo:{ kind:"flag_uk|flag_es|crest|stripes|text", size:0.2, text? } }, attach:[ "sunglasses" | { prop, bone?, scale?, off?:[x,y,z] } ] } }. Position rules of the chosen set: ${STAGES.map((s) => `[${s}] y = ${stageInfo(s).y}, x within ±${stageInfo(s).xMax}`).join('; ')}.
   Zones on an archetype with a baked-in texture are NOT recolourable (only hair): make those characters different with attach and the logo.
-- props: { id: { prop:"<scene prop>", pos:[x,y,z], rotY? } }. On the bar the top is y 1.11; on the deck y 0.12.
+- props: { id: { prop:"<scene prop>", pos:[x,y,z], rotY?, appear?, vanish?, path?: { from:[x,y,z], to:[x,y,z], start, end } } }. appear / vanish / path.start / path.end are seconds or { line, offset } (the line index of the dialogue, which follows the real voice timing: prefer it). A prop with a path walks from "from" to "to" and turns to face where it goes (a raptors_pack crossing the dirt path: from [-6,0,-1.6] to [7,0,-1.6]). Chiringuito: on the bar the top is y 1.11; on the deck y 0.12.
+- lighting: [{ state: "${LIGHT_STATES.join('|')}", line?: dialogueIndex, offset?: seconds, at?: seconds, end?: "end" }]. meteor_flash = intense orange flash, then red sky, smoke and a hot light (jurassic set): use it on the line where the meteorite arrives, with the meteorite prop "appear"ing at the same time.
 - dialogue: one entry per spoken line, in order: { char, text, anim? (talk by default; any universal animation), react?: { otherId: "shock" }, then?: { anim:"fall", pos:[x,y,z], rotY? } (what the speaker does right after the line) }. The text is exactly what is said (the engine lip-syncs it and burns the captions): at most 2.4 words per second, no stage directions, no links, no social handles.
-- shots: camera cuts by line index: { line, offset?:seconds, type: ${SHOTS.join(' | ')}, char?, id? (insert: a prop id), pos?:[x,y,z] (insert/wide), from?/to? (slowZoom distance) }. Use wide to open, closeUp on the speaker, overShoulder for dialogue, insert for a prop, a slowZoom on the last line. Always cover every line.
+- shots: camera cuts by line index: { line, offset?:seconds, type: ${SHOTS.join(' | ')}, char?, id? (insert: a prop id), pos?:[x,y,z] and target?:[x,y,z] (insert/wide: where the camera stands and looks), fov?, from?/to? (slowZoom distance) }. Use wide to open, closeUp on the speaker, overShoulder for dialogue, insert for a prop, a slowZoom on the last line. Always cover every line.
 - anims: [{ at: seconds, char, anim }] extra triggers. tints: [{ char, match:"skin", from:"#rrggbb", to:"#rrggbb", start:0, end:"end" }] to change a zone's colour over time.
 - fadeOut: seconds of fade to black at the end (optional).
 The total length comes from the real voice, so do not set durations. The scenes list you also return is a plain summary of the cinematic by acts (visual = what we see, narration = the lines said in that act); its tool is the PS2 style.`;
@@ -64,6 +74,7 @@ export const PS2_CINE_SCHEMA = {
     set: { type: 'string', enum: STAGES },
     cast: { type: 'object', additionalProperties: { type: 'object', required: ['base', 'pos'], properties: { base: { type: 'string' }, pos: { type: 'array', items: { type: 'number' } }, face: { type: 'string' }, outfit: { type: 'object' }, attach: { type: 'array' } } } },
     props: { type: 'object', additionalProperties: { type: 'object' } },
+    lighting: { type: 'array', items: { type: 'object', properties: { state: { type: 'string', enum: LIGHT_STATES } } } },
     dialogue: { type: 'array', items: { type: 'object', required: ['char', 'text'], properties: { char: { type: 'string' }, text: { type: 'string' }, anim: { type: 'string' }, react: { type: 'object' }, then: { type: 'object' } } } },
     shots: { type: 'array', items: { type: 'object', required: ['type'], properties: { line: { type: 'integer' }, type: { type: 'string', enum: SHOTS } } } },
     anims: { type: 'array', items: { type: 'object' } }, tints: { type: 'array', items: { type: 'object' } }, fadeOut: { type: 'number' },
@@ -82,15 +93,19 @@ export function cleanCine(raw) {
   for (const [id, a] of Object.entries(cine.cast)) {
     if (!a.base && known[id]) a.base = known[id].base;   // a registered name (barry, paco...) brings its archetype
     if (!baseIds.includes(a.base)) { const to = known[id]?.base || baseIds[i % baseIds.length]; fix(`${id}: base "${a.base}" does not exist -> ${to}`); a.base = to; }
-    if (!Array.isArray(a.pos) || a.pos.length !== 3 || a.pos.some((x) => !Number.isFinite(x))) { a.pos = [(i % 3 - 1) * 1.2, 0.12, 0.5 + (i % 2)]; fix(`${id}: invalid position`); }
-    a.pos[1] = 0.12; a.pos[0] = Math.max(-2.6, Math.min(2.6, a.pos[0]));
+    const st = stageInfo(cine.set);
+    if (!Array.isArray(a.pos) || a.pos.length !== 3 || a.pos.some((x) => !Number.isFinite(x))) { a.pos = [(i % 3 - 1) * 1.2, st.y, 0.5 + (i % 2)]; fix(`${id}: invalid position`); }
+    a.pos[1] = st.y; a.pos[0] = Math.max(-st.xMax, Math.min(st.xMax, a.pos[0]));
     if (a.face && !cine.cast[a.face]) { fix(`${id}: faces "${a.face}" who is not in cast`); delete a.face; }
     const zones = Object.keys(a.outfit?.colors || {}), allowed = c.archetypes.find((x) => x.id === a.base)?.zones || [];
     for (const z of zones) if (!ZONES.includes(z)) { delete a.outfit.colors[z]; fix(`${id}: zone "${z}" is not a zone`); }
     if (Array.isArray(a.attach)) a.attach = a.attach.filter((x) => { const n = typeof x === 'string' ? x : x?.prop; if (c.props[n] && c.props[n].kind !== 'scene') return true; fix(`${id}: accessory "${n}" does not exist`); return false; });
     i++; void allowed;
   }
-  for (const [id, p] of Object.entries(cine.props)) { const n = p.prop || id; if (!c.props[n] || c.props[n].kind !== 'scene') { fix(`prop "${id}" ("${n}") does not exist: removed`); delete cine.props[id]; } else if (!Array.isArray(p.pos) || p.pos.length !== 3) { p.pos = [0, 0.12, 0.8]; fix(`prop ${id}: invalid position`); } }
+  for (const [id, p] of Object.entries(cine.props)) { const n = p.prop || id; if (!c.props[n] || c.props[n].kind !== 'scene') { fix(`prop "${id}" ("${n}") does not exist: removed`); delete cine.props[id]; } else if (!Array.isArray(p.pos) || p.pos.length !== 3 || p.pos.some((x) => !Number.isFinite(x))) { p.pos = [0, stageInfo(cine.set).y, 0.8]; fix(`prop ${id}: invalid position`); }
+    if (cine.props[id] && p.path) { const ok = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite); if (!ok(p.path.from) || !ok(p.path.to)) { delete p.path; fix(`prop ${id}: invalid path removed`); } } }
+  cine.lighting = (Array.isArray(cine.lighting) ? cine.lighting : []).filter((l) => { if (l && LIGHT_STATES.includes(l.state)) return true; fix(`lighting "${l?.state}" does not exist: removed`); return false; });
+  if (!cine.lighting.length) delete cine.lighting;
   for (const d of cine.dialogue) {
     d.text = String(d.text).replace(/https?:\/\/\S+/g, '').replace(/@\w+/g, '').trim();   // house rule: no links or handles in videos
     if (d.anim && !c.anims.includes(d.anim)) { fix(`line "${d.text.slice(0, 20)}": animation "${d.anim}" -> talk`); d.anim = 'talk'; }

@@ -24,6 +24,7 @@ This kit bundles or downloads the projects below. Each keeps its own licence: th
 | [zhuyansen/awesome-claude-video-skills](https://github.com/zhuyansen/awesome-claude-video-skills) @ `84d86811` | CC0-1.0 | reference list |
 
 Other assets:
+- KayKit Adventurers Character Pack 1.0 by Kay Lousberg (CC0, https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0): the four PS2 base actors in `demos/animation-styles/assets/models/ps2/characters/` and the 76 shared clips in `.../animations/kaykit_rig_medium.glb` (split from the same pack with gltf-transform; attribution not required).
 - Kenney Nature Kit and Fantasy Town Kit models in `demos/cartoon3d/public/` are CC0 (kenney.nl).
 - Kokoro-82M voice model (Apache-2.0), downloaded by setup from the kokoro-onnx releases.
 

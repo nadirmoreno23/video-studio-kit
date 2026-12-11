@@ -109,6 +109,13 @@
               <tbody id="sceneRows"></tbody>
             </table>
           </div>
+          <div id="ps2Block" class="card-inner" hidden>
+            <h3>PS2 cinematic <span class="savestate">(cast, props, dialogue and shots: exactly what the engine plays)</span></h3>
+            <p class="hint">Mixamo cast + accessories + one ElevenLabs voice per character. "Preview stills" costs nothing: estimated timing, no voice. Generating the video does use ElevenLabs credits.</p>
+            <textarea id="cineJson" spellcheck="false" rows="14" style="width:100%;font-family:monospace;font-size:12px"></textarea>
+            <div class="clips-bar"><button id="ps2Preview" class="ghost">Preview stills (free)</button><span id="cineState" class="savestate"></span></div>
+            <div id="ps2Stills" class="refs-grid"></div>
+          </div>
           <div class="build-bar">
             <span id="estimate" class="estimate" hidden></span>
             <span id="saveState" class="savestate"></span>

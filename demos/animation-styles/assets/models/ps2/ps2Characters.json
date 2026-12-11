@@ -1,0 +1,59 @@
+{
+  "_help": "Registry for the PS2 cinematic engine. 'archetypes' = base actors (one .glb each, one shared 41-bone rig) that any scene can dress up with cast.<id>.outfit / attach. 'characters' = named people mapped to an archetype (+ voice); a scene may also give any cast id its own 'base'. 'animMap' maps the universal animation names (idle, talk, angry, shock, walk, fall, point, wave...) to clip names: dedicated clips first, else 'base' clip + a procedural gesture ('proc'). Clips come from the actor's own .glb or from sharedAnimations (retargeted by bone role, so any rig can use them). 'zones' = named lists of palette-atlas cells to recolour (skin, hair, shirt, pants, shoes...). Run `node ps2-ingest.mjs` to add new .glb/.fbx dropped in assets/models/ps2/inbox/.",
+  "defaults": { "targetHeight": 1.75 },
+  "sharedAnimations": ["assets/models/ps2/animations/kaykit_rig_medium.glb"],
+  "animMap": {
+    "idle": { "clip": ["Idle", "Unarmed_Idle"] },
+    "talk": { "clip": ["Talking", "Talk"], "base": ["Idle", "Unarmed_Idle"], "proc": "talk" },
+    "angry": { "clip": ["Angry"], "base": ["Idle", "Unarmed_Idle"], "proc": "angry" },
+    "shock": { "clip": ["Shock", "Scared", "Surprised"], "base": ["Idle", "Unarmed_Idle"], "proc": "shock" },
+    "walk": { "clip": ["Walking_A", "Walking", "Walk"], "base": ["Idle", "Unarmed_Idle"] },
+    "run": { "clip": ["Running_A", "Running", "Run"], "base": ["Idle", "Unarmed_Idle"] },
+    "fall": { "clip": ["Death_A", "Falling", "Fall"], "base": ["Idle", "Unarmed_Idle"] },
+    "point": { "clip": ["Pointing", "Point"], "base": ["Idle", "Unarmed_Idle"], "proc": "point" },
+    "wave": { "clip": ["Waving", "Wave"], "base": ["Idle", "Unarmed_Idle"], "proc": "wave" },
+    "cheer": { "clip": ["Cheer"], "base": ["Idle", "Unarmed_Idle"] },
+    "punch": { "clip": ["Unarmed_Melee_Attack_Punch_A", "Punch"], "base": ["Idle", "Unarmed_Idle"] },
+    "hit": { "clip": ["Hit_B", "Hit_A"], "base": ["Idle", "Unarmed_Idle"] }
+  },
+  "archetypes": {
+    "actor_male_casual": {
+      "label": "chaval / colega / guiri", "source": "KayKit Adventurers (Rogue) - CC0 - Kay Lousberg",
+      "modelPath": "assets/models/ps2/characters/actor_male_casual.glb", "targetHeight": 1.75, "skinMaterials": ["skin"],
+      "zones": { "skin": [0, 21], "hair": [1], "shirt": [8, 9], "pants": [15], "shoes": [19], "belt": [6, 3] }
+    },
+    "actor_male_worker": {
+      "label": "currante / camarero / funcionario", "source": "KayKit Adventurers (Barbarian) - CC0 - Kay Lousberg",
+      "modelPath": "assets/models/ps2/characters/actor_male_worker.glb", "targetHeight": 1.72, "skinMaterials": ["skin"],
+      "zones": { "skin": [0], "hair": [1], "shirt": [8, 9], "trim": [10], "pants": [15], "shoes": [19], "belt": [6, 3] }
+    },
+    "actor_male_suit": {
+      "label": "trajeado / comercial / politico", "source": "KayKit Adventurers (Knight) - CC0 - Kay Lousberg",
+      "modelPath": "assets/models/ps2/characters/actor_male_suit.glb", "targetHeight": 1.78, "eyeLine": 0.28, "skinMaterials": ["skin"],
+      "zones": { "skin": [0], "hair": [1], "suit": [3, 7], "shoes": [15, 4], "accent": [8, 18] }
+    },
+    "actor_female_casual": {
+      "label": "personaje femenino generico", "source": "KayKit Adventurers (Mage) - CC0 - Kay Lousberg",
+      "modelPath": "assets/models/ps2/characters/actor_female_casual.glb", "targetHeight": 1.66, "skinMaterials": ["skin"],
+      "zones": { "skin": [0, 23], "hair": [1], "shirt": [8], "accent": [5], "shoes": [19] }
+    }
+  },
+  "characters": {
+    "barry": {
+      "base": "actor_male_casual", "name": "Barry",
+      "voice": { "id": "", "hint": "english man with a British tourist accent, loud, cheerful, a bit sunburnt", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.45, "speed": 1.05 } }
+    },
+    "paco": {
+      "base": "actor_male_worker", "name": "Paco",
+      "voice": { "id": "", "hint": "spanish man, deep dry gravelly voice, tired chiringuito owner", "settings": { "stability": 0.6, "similarity_boost": 0.8, "style": 0.2, "speed": 0.98 } }
+    },
+    "colega": {
+      "base": "actor_male_casual", "name": "Colega",
+      "voice": { "id": "", "hint": "young spanish guy, high energy, 20 years old, friendly", "settings": { "stability": 0.4, "similarity_boost": 0.75, "style": 0.4, "speed": 1.1 } }
+    }
+  },
+  "props": {
+    "paella": { "builder": "paella_pan", "modelPath": "assets/models/ps2/props/paella.glb" },
+    "sangria": { "builder": "sangria_bucket", "modelPath": "assets/models/ps2/props/sangria.glb" }
+  }
+}

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cutClips } from './tools/clips.mjs';
+import { isPs2, ps2Prompt, PS2_CINE_SCHEMA, cleanCine, ps2Render } from './tools/ps2cine.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const BUILD = path.resolve(ROOT, '..');
@@ -76,6 +77,9 @@ const SCENE_SCHEMA = {
   },
 };
 
+// PS2 style: the scenes summary plus the `cine` the engine plays directly (cast, props, dialogue, shots, anims, tints, set)
+const PS2_SCHEMA = { ...SCENE_SCHEMA, required: [...SCENE_SCHEMA.required, 'cine'], properties: { ...SCENE_SCHEMA.properties, cine: PS2_CINE_SCHEMA } };
+
 // Long-Form: the same scenes plus a short "bible" (characters, look, tone) that every build block repeats for continuity.
 const LONG_SCHEMA = { ...SCENE_SCHEMA, properties: { ...SCENE_SCHEMA.properties, bible: { type: 'string' } } };
 // Not built automatically in Long-Form yet: lemo builds a whole film per style, story-video is a manual paste.
@@ -129,7 +133,8 @@ export async function writeScript(prompt, format = '9:16', style = null, mode = 
   const [tid, sid] = String(style || '').split('/');
   const tool = c.tools.find((t) => t.id === tid), st = tool?.styles.find((s) => s.id === sid);
   if (!st) throw new Error('Pick a style on the left first');
-  const long = mode === 'long';
+  const long = mode === 'long', ps2 = style === 'animation-styles/ps2';
+  if (ps2 && long) throw new Error('PS2 cinematics are Short-form only for now. Switch to Short-form.');
   if (long && LONG_EXCLUDED.includes(tid)) throw new Error(`${tool.name} is not available for Long-Form yet. Pick another style or use Short-form.`);
   const styleName = st.name === tool.name ? tool.name : `${st.name} (${tool.name})`;
   const base = (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'video');
@@ -148,21 +153,33 @@ ${long
 - visual: exactly what we see (subject, action, framing), concrete enough to animate.
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
-- tool: always "${style}".${refsText(slug)}`;
+- tool: always "${style}".${ps2 ? '\n\n' + ps2Prompt() + '\nAlso return the "cine" object, complete and ready to play. Write the dialogue in the language of the idea (Spanish ideas: Spanish from Spain).' : ''}${refsText(slug)}`;
   // with references Claude may open the images (Read tool); without them it works text-only, as before
   const refTools = prepared.length ? ['--tools', 'Read', '--allowedTools', 'Read', '--add-dir', path.join(PROJECTS, slug)] : ['--tools', ''];
-  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', ...refTools, '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
+  const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', ...refTools, '--system-prompt', system, '--json-schema', JSON.stringify(long ? LONG_SCHEMA : ps2 ? PS2_SCHEMA : SCENE_SCHEMA), ...leanFlags()];
   (async () => {
     try {
       const r = await claude(args, input, { cwd: ROOT });
       const d = r.structured_output || JSON.parse(r.result);
-      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
+      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.bible = d.bible || ''; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready';
+        if (ps2) { const { cine, fixes } = cleanCine(d.cine); p.cine = cine; for (const f of fixes) p.log.push({ at: now(), text: 'PS2 cast fixed: ' + f }); } p.log.push({ at: now(), text: long ? `Script ready: ${d.scenes.length} scenes, ${Math.round(d.scenes.reduce((a, s) => a + ((+s.end || 0) - (+s.start || 0)), 0))} s (asked for ${minutes} min). Edit anything, then validate to generate the video.` : `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
     } catch (e) { update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'Script failed: ' + e.message }); }); }
   })();
   return slug;
 }
 
+// PS2 cinematic: no Claude build session, the engine plays the `cine` as it is: multi-voice + styles/ps2.js
+function buildPs2(slug) {
+  if (running.has(slug)) return;
+  running.set(slug, { kill() {} });
+  update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.log.push({ at: now(), text: 'PS2 cinematic: voices per character + render with styles/ps2.js' }); });
+  ps2Render(slug, load(slug), (t) => logTo(slug, t))
+    .then(({ voiced }) => { running.delete(slug); update(slug, (p) => { p.final = 'final.mp4'; p.status = 'done'; p.log.push({ at: now(), text: voiced ? 'Finished (multi-voice)' : 'Finished (silent: no ElevenLabs key)' }); }); })
+    .catch((e) => { running.delete(slug); update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'PS2 render failed: ' + e.message }); }); });
+}
+
 export function buildProject(slug) {
+  if (isPs2(load(slug)) && load(slug).cine) return buildPs2(slug);
   if (load(slug).mode === 'long') return buildLong(slug);
   if (running.has(slug)) return;
   update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { delete s.clip; s.status = 'pending'; }); p.log.push({ at: now(), text: `Claude Code (${BUILD_MODEL}) started building the video` }); });

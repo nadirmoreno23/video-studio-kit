@@ -1,0 +1,1 @@
+{ "format": "vertical", "size": [1080, 1920], "beats": [ { "style": "ps2", "seconds": "auto", "cine": "scenes/cast-lineup.json", "line": "test" } ] }

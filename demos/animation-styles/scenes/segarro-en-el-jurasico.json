@@ -1,0 +1,36 @@
+{
+  "_help": "Segarro en el Jurasico. set 'jurassic' (ground y = 0, dirt path along z at x -1.5..1.5, volcano far behind). props.<id>.path {from,to,start,end} walks a prop (it faces where it goes); appear / vanish and path times and lighting.at/end take seconds or { line, offset } (follows the real voice). lighting: [{ state: 'meteor_flash', at | line+offset, end }].",
+  "set": "jurassic",
+  "cast": {
+    "segarro": {
+      "pos": [-2.7, 0, 2.2],
+      "rotY": 0.45,
+      "attach": ["bandolera", "segarro"]
+    }
+  },
+  "props": {
+    "trex": { "prop": "trex", "pos": [3.2, 0, -5.0], "rotY": -0.75 },
+    "tricera": { "prop": "triceratops", "pos": [-5.2, 0, -4.2], "rotY": 0.45 },
+    "raptores": { "prop": "raptors_pack", "pos": [-5, 0, -1.6], "path": { "from": [-5, 0, -1.6], "to": [6, 0, -1.6], "start": { "line": 3, "offset": 0.4 }, "end": { "line": 4, "offset": 2.6 } } },
+    "meteorito": { "prop": "meteorite", "pos": [1.6, 0, -6.5], "appear": { "line": 5, "offset": 0.2 } }
+  },
+  "dialogue": [
+    { "char": "segarro", "text": "Vaya, estaba seguro de que esto era la parada del autobús." },
+    { "char": "segarro", "text": "Tranquilo, grandullón. Solo quiero fumarme un segarro.", "anim": "shock" },
+    { "char": "segarro", "text": "Y tú, tricerátops, tampoco tienes buena cara, ¿eh?" },
+    { "char": "segarro", "text": "Mira esos bichos, cruzando la acera como si nada.", "anim": "point" },
+    { "char": "segarro", "text": "Qué rápido van. Yo ni con el semáforo en verde me atrevo." },
+    { "char": "segarro", "text": "Ay. Eso que brilla en el cielo no es una estrella.", "anim": "shock" },
+    { "char": "segarro", "text": "Ya decía yo que hoy no era mi día." }
+  ],
+  "shots": [
+    { "line": 0, "type": "wide", "pos": [0, 2.4, 10.5], "target": [0, 1.7, -3], "fov": 50 },
+    { "line": 1, "type": "insert", "id": "trex", "pos": [-1.2, 1.7, 1.6], "target": [1.9, 3.1, -3.4], "fov": 44 },
+    { "line": 2, "type": "insert", "id": "tricera", "pos": [-1.3, 1.4, 0.5], "target": [-4.4, 1.3, -2.6], "fov": 38 },
+    { "line": 3, "type": "wide", "pos": [-1.5, 1.4, 8], "target": [0.5, 1.0, -1.8], "fov": 42 },
+    { "line": 5, "type": "closeUp", "char": "segarro" },
+    { "line": 6, "type": "wide", "pos": [-2.2, 1.5, 6.5], "target": [1.2, 2.0, -6], "fov": 48 }
+  ],
+  "lighting": [{ "state": "meteor_flash", "line": 5, "offset": 0.2, "end": "end" }],
+  "fadeOut": 1
+}

@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ps2Catalog, ps2Preview, cleanCine } from './tools/ps2cine.mjs';
 import { writeScript, buildProject, stopBuild, estimate, makeClips, LONG_EXCLUDED, prepRef, addRef, deleteRef } from './agent.mjs';
 import { listVoices, speak as speakEL } from './tools/elevenlabs.mjs';
 const view = (p) => ({ ...p, estimate: estimate(p) }); // project + approximate build time (never saved)
@@ -70,6 +71,7 @@ async function handle(req, res) {
     for (const t of c.tools) t.longform = !LONG_EXCLUDED.includes(t.id); // the UI hides these in Long-Form
     return json(res, 200, c);
   }
+  if (p === '/api/ps2/catalog') return json(res, 200, ps2Catalog());   // archetypes, voices, animations and accessories the PS2 generator is given
   if (p === '/api/voices') { // ElevenLabs voices of the account (id and name only; the key never leaves the server)
     try { return json(res, 200, { voices: await listVoices() }); } catch (e) { return json(res, 200, { voices: [], error: e.message }); }
   }
@@ -92,7 +94,7 @@ async function handle(req, res) {
     const minutes = Math.min(20, Math.max(1, Math.round(+b.minutes) || 8)); // Long-Form episode length, 1–20 min
     try { return json(res, 200, { slug: await writeScript(prompt, b.format || (mode === 'long' ? '16:9' : '9:16'), b.style, mode, minutes, Array.isArray(b.refs) ? b.refs : []) }); } catch (e) { return json(res, 400, { error: e.message }); }
   }
-  const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z]+)?$/);
+  const pm = p.match(/^\/api\/project\/([a-z0-9-]+)(\/[a-z0-9]+)?$/);
   if (pm) {
     const slug = pm[1], action = pm[2];
     if (!fs.existsSync(pfile(slug))) { if (req.method === 'PUT') save(blank(slug)); else return json(res, 404, { error: 'no such project' }); }
@@ -108,6 +110,7 @@ async function handle(req, res) {
     if (!action && req.method === 'PUT') {
       const b = await body(req);
       for (const k of ['title', 'idea', 'format', 'voice', 'music', 'scenes', 'style', 'styleName']) if (b[k] !== undefined) cur[k] = b[k];
+      if (b.cine !== undefined) { const r = cleanCine(b.cine); cur.cine = r.cine; for (const f of r.fixes) cur.log.push({ at: now(), text: 'PS2 cast fixed: ' + f }); }
       if (cur.status === 'done' && b.scenes !== undefined) cur.status = 'script-ready'; // edited after finishing: ready to generate again
       if (cur.status === 'draft' && cur.scenes.length) cur.status = 'script-ready';
       return json(res, 200, view(save(cur)));
@@ -117,6 +120,10 @@ async function handle(req, res) {
       if (b.text) cur.notes.push({ from: 'user', text: b.text, at: now(), read: false });
       if (MANUAL) { cur.status = 'build-requested'; cur.log.push({ at: now(), text: 'Build requested from the UI' }); return json(res, 200, view(save(cur))); }
       save(cur); buildProject(slug); return json(res, 200, view(load(slug)));
+    }
+    if (action === '/ps2preview' && req.method === 'POST') { // free stills of the shots with estimated timing: no ElevenLabs, no voice
+      if (!cur.cine) return json(res, 400, { error: 'This project has no PS2 cinematic yet' });
+      try { return json(res, 200, await ps2Preview(slug, cur)); } catch (e) { return json(res, 500, { error: e.message }); }
     }
     if (action === '/stop' && req.method === 'POST') { stopBuild(slug); return json(res, 200, view(load(slug)));
     }

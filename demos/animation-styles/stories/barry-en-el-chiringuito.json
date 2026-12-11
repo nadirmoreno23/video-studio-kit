@@ -1,0 +1,15 @@
+{
+  "format": "vertical",
+  "size": [
+    1080,
+    1920
+  ],
+  "beats": [
+    {
+      "style": "ps2",
+      "seconds": 39.42,
+      "cine": "scenes/barry-en-el-chiringuito.json",
+      "line": "Barry en el Chiringuito"
+    }
+  ]
+}

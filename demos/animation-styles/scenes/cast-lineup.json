@@ -1,0 +1,35 @@
+{
+  "set": "chiringuito",
+  "cast": {
+    "a": { "base": "actor_male_casual", "pos": [-1.4, 0.12, 0.5], "rotY": 0,
+      "outfit": { "colors": { "skin": "#f4d9c4", "hair": "#e8c15a", "shirt": "#f2f2f2", "pants": "#2b4a8c", "shoes": "#d8d8d8" }, "logo": "flag_uk" },
+      "attach": ["sunglasses", "cap", { "prop": "beer_mug", "bone": "rightHand" }, "towel"] },
+    "b": { "base": "actor_male_worker", "pos": [-0.45, 0.12, 0.5], "rotY": 0,
+      "attach": ["helmet", { "prop": "clipboard", "bone": "leftHand" }] },
+    "c": { "base": "actor_male_suit", "pos": [0.45, 0.12, 0.5], "rotY": 0,
+      "outfit": { "colors": { "suit": "#1c2a4a" }, "logo": { "kind": "crest" } },
+      "attach": ["crown", "sunglasses", { "prop": "phone", "bone": "rightHand" }] },
+    "d": { "base": "actor_female_casual", "pos": [1.4, 0.12, 0.5], "rotY": 0,
+      "attach": ["visor", { "prop": "torch", "bone": "rightHand" }] }
+  },
+  "props": {
+    "cubo": { "prop": "sangria_bucket", "pos": [-1.1, 0.12, 2.6] },
+    "paella": { "prop": "paella_pan", "pos": [-0.3, 0.12, 3.0] },
+    "flotador": { "prop": "flamingo_float", "pos": [0.6, 0.12, 3.0] },
+    "saco": { "prop": "gold_sack", "pos": [1.6, 0.12, 2.6] }
+  },
+  "dialogue": [
+    { "char": "a", "text": "Testing one two three four five six seven eight nine ten eleven twelve thirteen." }
+  ],
+  "anims": [
+    { "at": 0.6, "char": "a", "anim": "wave" }, { "at": 0.6, "char": "b", "anim": "angry" },
+    { "at": 0.6, "char": "c", "anim": "shock" }, { "at": 0.6, "char": "d", "anim": "point" }
+  ],
+  "shots": [
+    { "line": 0, "type": "wide", "pos": [-1.4, 1.2, 3.6], "target": [-1.4, 0.95, 0.5], "fov": 40 },
+    { "at": 1, "type": "wide", "pos": [-0.45, 1.2, 3.9], "target": [-0.45, 0.95, 0.5], "fov": 40 },
+    { "at": 2, "type": "wide", "pos": [0.45, 1.2, 3.9], "target": [0.45, 0.95, 0.5], "fov": 40 },
+    { "at": 3, "type": "wide", "pos": [1.4, 1.2, 3.9], "target": [1.4, 0.95, 0.5], "fov": 40 },
+    { "at": 4, "type": "wide", "pos": [0.3, 2.2, 6.4], "target": [0.3, 0.5, 2.2], "fov": 70 }
+  ]
+}

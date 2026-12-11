@@ -1,0 +1,15 @@
+{
+  "format": "vertical",
+  "size": [
+    1080,
+    1920
+  ],
+  "beats": [
+    {
+      "style": "ps2",
+      "seconds": 24.92,
+      "cine": "scenes/segarro-en-el-jurasico.json",
+      "line": "Segarro en el Jurásico"
+    }
+  ]
+}

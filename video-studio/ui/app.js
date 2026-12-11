@@ -203,8 +203,24 @@ function renderProject() {
   const ps = $('#projectStyle'), cur = P.style || P.scenes.find((s) => s.tool)?.tool || '';
   ps.innerHTML = toolOptions(cur).replace('— pick —', 'Style: pick one'); ps.value = cur;
   ps.disabled = ['building', 'writing-script'].includes(P.status);
-  renderScenes(); renderLive(); renderRefs();
+  renderScenes(); renderLive(); renderRefs(); renderPs2();
 }
+let cineEdited = false;
+// PS2 style: the `cine` the generator wrote is editable here and is what the engine plays; the preview stills use estimated timing (no ElevenLabs)
+function renderPs2() {
+  const on = !!(P && P.cine && String(P.style || '') === 'animation-styles/ps2'); $('#ps2Block').hidden = !on; if (!on) return;
+  if (document.activeElement !== $('#cineJson')) $('#cineJson').value = JSON.stringify(P.cine, null, 2);
+}
+$('#cineJson').oninput = () => { try { P.cine = JSON.parse($('#cineJson').value); cineEdited = true; $('#cineState').textContent = 'saving…'; touch(); } catch { $('#cineState').textContent = 'invalid JSON (not saved yet)'; } };
+$('#ps2Preview').onclick = async () => {
+  const b = $('#ps2Preview'); b.disabled = true; $('#cineState').textContent = 'rendering stills (free, no voice)…';
+  if (dirty) await save();
+  const r = await api(`/api/project/${P.slug}/ps2preview`, { method: 'POST', body: '{}' });
+  b.disabled = false;
+  if (r.error) { $('#cineState').textContent = 'error: ' + r.error.slice(0, 160); return; }
+  $('#cineState').textContent = `${r.stills.length} stills · about ${Math.round(r.seconds)} s with the real voice`;
+  $('#ps2Stills').innerHTML = r.stills.map((s) => `<figure style="margin:4px"><img src="${s.url}?t=${Date.now()}" style="height:220px"><figcaption>${s.t}s</figcaption></figure>`).join('');
+};
 const STATUS = { 'writing-script': 'writing script…', 'script-ready': 'script ready: edit & validate', ready: 'script ready: edit & validate', draft: 'draft', 'build-requested': 'waiting for Claude', building: 'generating video…', done: 'done', error: 'error' };
 function renderLive() {
   const st = $('#status'); st.textContent = STATUS[P.status] || P.status; st.className = 'status ' + P.status;
@@ -255,8 +271,8 @@ function touch() { dirty = true; $('#saveState').textContent = 'saving…'; clea
 async function save() {
   if (!P) return;
   clearTimeout(saveTimer);
-  P = await api('/api/project/' + P.slug, { method: 'PUT', body: JSON.stringify({ title: P.title, format: P.format, voice: P.voice, music: P.music, scenes: P.scenes, style: P.style, styleName: P.styleName }) });
-  dirty = false; $('#saveState').textContent = 'saved'; renderLive();
+  P = await api('/api/project/' + P.slug, { method: 'PUT', body: JSON.stringify({ title: P.title, format: P.format, voice: P.voice, music: P.music, scenes: P.scenes, style: P.style, styleName: P.styleName, ...(cineEdited ? { cine: P.cine } : {}) }) });
+  cineEdited = false; dirty = false; $('#saveState').textContent = 'saved'; renderLive();
 }
 $('#title').oninput = () => { P.title = $('#title').value; touch(); };
 $('#format').onchange = () => { P.format = $('#format').value; touch(); };

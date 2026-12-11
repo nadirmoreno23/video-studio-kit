@@ -1,0 +1,40 @@
+{
+  "_help": "Registry for the PS2 cinematic engine. Drop each .glb at modelPath. A missing .glb loads a clean mannequin and logs the exact path it expected. 'animations' maps the logical names the script uses (idle, talk, angry, shock, walk, fall) to the clip names inside the .glb (or in animationFiles). Leave a logical name out or set it to null to skip it. 'voice.id' empty = pick a distinct voice from the ElevenLabs account by 'voice.hint' (see voice-cine.mjs).",
+  "defaults": { "targetHeight": 1.75 },
+  "characters": {
+    "barry": {
+      "name": "Barry",
+      "modelPath": "assets/models/ps2/characters/barry.glb",
+      "targetHeight": 1.75,
+      "skinMaterials": ["skin", "body", "face", "head"],
+      "fallbackColor": "#e8c9b0",
+      "voice": { "id": "", "hint": "english man with a British tourist accent, loud, cheerful, a bit sunburnt", "settings": { "stability": 0.35, "similarity_boost": 0.8, "style": 0.45, "speed": 1.05 } },
+      "animations": { "idle": "Idle", "talk": "Talking", "angry": "Angry", "shock": "Shock", "walk": "Walking", "fall": "Falling" },
+      "animationFiles": {}
+    },
+    "paco": {
+      "name": "Paco",
+      "modelPath": "assets/models/ps2/characters/paco.glb",
+      "targetHeight": 1.72,
+      "skinMaterials": ["skin", "body", "face", "head"],
+      "fallbackColor": "#b98a63",
+      "voice": { "id": "", "hint": "spanish man, deep dry gravelly voice, tired chiringuito owner", "settings": { "stability": 0.6, "similarity_boost": 0.8, "style": 0.2, "speed": 0.98 } },
+      "animations": { "idle": "Idle", "talk": "Talking", "angry": "Angry", "shock": "Shock", "walk": "Walking", "fall": "Falling" },
+      "animationFiles": {}
+    },
+    "colega": {
+      "name": "Colega",
+      "modelPath": "assets/models/ps2/characters/colega.glb",
+      "targetHeight": 1.7,
+      "skinMaterials": ["skin", "body", "face", "head"],
+      "fallbackColor": "#d1a98a",
+      "voice": { "id": "", "hint": "young spanish guy, high energy, 20 years old, friendly", "settings": { "stability": 0.4, "similarity_boost": 0.75, "style": 0.4, "speed": 1.1 } },
+      "animations": { "idle": "Idle", "talk": "Talking", "angry": "Angry", "shock": "Shock", "walk": "Walking", "fall": "Falling" },
+      "animationFiles": {}
+    }
+  },
+  "props": {
+    "paella": { "modelPath": "assets/models/ps2/props/paella.glb", "targetHeight": 0.12, "fallback": "paella" },
+    "sangria": { "modelPath": "assets/models/ps2/props/sangria.glb", "targetHeight": 0.45, "fallback": "bucket" }
+  }
+}

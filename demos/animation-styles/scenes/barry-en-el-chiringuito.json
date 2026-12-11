@@ -1,0 +1,38 @@
+{
+  "_help": "PS2 cutscene script. cast: where each actor stands + who they face. dialogue: one entry per spoken line (char, text, optional anim, react:{who:anim}, pause). shots: optional manual camera cuts by line index (types: closeUp, overShoulder, wide, insert{id}, slowZoom); lines without a shot get an automatic closeUp/overShoulder. tints: material colour animation (skin goes from pale white to shrimp red). anims: extra clip triggers by seconds {at,char,anim}.",
+  "set": "chiringuito",
+  "cast": {
+    "barry": { "pos": [-0.85, 0.12, 0.35], "face": "paco" },
+    "paco": { "pos": [0.85, 0.12, 0.15], "face": "barry" },
+    "colega": { "pos": [0.1, 0.12, 1.5], "face": "barry" }
+  },
+  "props": {
+    "paella": { "pos": [-0.18, 0.82, 0.2] },
+    "sangria": { "pos": [0.28, 0.82, 0.12] }
+  },
+  "dialogue": [
+    { "char": "barry", "text": "Excuse me, amigo. One paella, please. And one big bucket of sangria." },
+    { "char": "paco", "text": "El cubo son quince euros. La paella, veinticinco. Y no admito quejas." },
+    { "char": "colega", "text": "Tío, ese guiri lleva seis horas al sol sin crema." },
+    { "char": "barry", "text": "I am fine. It is just a little warm.", "react": { "paco": "shock" } },
+    { "char": "paco", "text": "Chaval, pareces una gamba." },
+    { "char": "barry", "text": "Why is everybody looking at me like that?", "anim": "shock" },
+    { "char": "colega", "text": "Porque estás rojo como un semáforo, colega." },
+    { "char": "barry", "text": "Okay. Maybe. I will take the sangria first.", "anim": "angry" }
+  ],
+  "shots": [
+    { "line": 0, "type": "wide" },
+    { "line": 0, "offset": 1.6, "type": "closeUp" },
+    { "line": 1, "type": "overShoulder" },
+    { "line": 1, "offset": 2.4, "type": "insert", "id": "paella" },
+    { "line": 2, "type": "closeUp" },
+    { "line": 3, "type": "overShoulder" },
+    { "line": 4, "type": "closeUp" },
+    { "line": 5, "type": "closeUp" },
+    { "line": 6, "type": "insert", "id": "sangria" },
+    { "line": 7, "type": "slowZoom", "char": "barry", "from": 2.3, "to": 0.95 }
+  ],
+  "tints": [
+    { "char": "barry", "match": "skin|body|face|head", "from": "#f4efe9", "to": "#e8402a", "start": 0, "end": "end" }
+  ]
+}

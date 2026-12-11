@@ -1,10 +1,12 @@
 // node render.cjs stills 1,5,9        pictures at those seconds of the whole video, in stills/
 // node render.cjs video               the video, at out/video.mp4
 // node render.cjs video --audio a.mp3 the same, with that sound on it
+// add --story stories/x.json to play another story than story.json
 const http = require('http'), fs = require('fs'), path = require('path'), cp = require('child_process')
 let puppeteer
 try { puppeteer = require('puppeteer') } catch { console.error('Run: npm i'); process.exit(1) }
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json' }
+const si = process.argv.indexOf('--story'), STORY = si > 0 ? process.argv[si + 1] : ''   // node render.cjs video --story stories/x.json
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg' }
 const server = http.createServer((q, s) => {
   const f = path.join(__dirname, decodeURIComponent(q.url.split('?')[0]).replace(/^\/$/, '/index.html'))
   fs.readFile(f, (e, b) => { if (e) { s.writeHead(404); return s.end() } s.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }); s.end(b) })
@@ -14,9 +16,10 @@ const server = http.createServer((q, s) => {
   const gl = process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=swiftshader'
   const b = await puppeteer.launch({ headless: true, protocolTimeout: 300000, args: ['--enable-webgl', '--ignore-gpu-blocklist', gl, '--enable-unsafe-swiftshader'] })
   const p = await b.newPage()
+  p.on('console', (m) => { const x = m.text(); if (/^\[ps2\]/.test(x)) console.log(x) })
   p.on('pageerror', (e) => { console.error('PAGE ERROR:', e.message); process.exit(1) })
   await p.setViewport({ width: 1920, height: 1920 })
-  await p.goto(`http://localhost:${server.address().port}/index.html`, { waitUntil: 'networkidle2' })
+  await p.goto(`http://localhost:${server.address().port}/index.html${STORY ? '?story=' + encodeURIComponent(STORY) : ''}`, { waitUntil: 'networkidle2' })
   await p.waitForFunction(() => window.READY || window.FAILED, { timeout: 120000 })
   const failed = await p.evaluate(() => window.FAILED)
   if (failed) { console.error(failed); process.exit(1) }

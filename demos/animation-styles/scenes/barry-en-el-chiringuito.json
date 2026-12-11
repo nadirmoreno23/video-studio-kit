@@ -3,55 +3,246 @@
   "set": "chiringuito",
   "cast": {
     "barry": {
-      "pos": [-0.85, 0.12, 0.35], "face": "paco",
+      "pos": [
+        -0.85,
+        0.12,
+        0.35
+      ],
+      "face": "paco",
       "outfit": {
-        "colors": { "skin": "#f4efe9", "hair": "#e9c25a", "shirt": "#f6f6f6", "pants": "#2a5fc0", "shoes": "#e8e8e8", "belt": "#7a5434" },
-        "logo": { "kind": "flag_uk", "size": 0.24 }
+        "colors": {
+          "skin": "#f4efe9",
+          "hair": "#e9c25a",
+          "shirt": "#f6f6f6",
+          "pants": "#2a5fc0",
+          "shoes": "#e8e8e8",
+          "belt": "#7a5434"
+        },
+        "logo": {
+          "kind": "flag_uk",
+          "size": 0.24
+        }
       },
-      "attach": ["sunglasses", "towel", { "prop": "beer_mug", "bone": "rightHand" }]
+      "attach": [
+        "sunglasses",
+        "towel",
+        {
+          "prop": "beer_mug",
+          "bone": "rightHand"
+        }
+      ]
     },
     "paco": {
-      "pos": [0.85, 0.12, 0.15], "face": "barry",
-      "outfit": { "colors": { "shirt": "#e9e3d4", "trim": "#cfc6b0", "belt": "#2d2a28", "hair": "#8a8a8a" } },
-      "attach": [{ "prop": "clipboard", "bone": "leftHand" }]
+      "pos": [
+        0.85,
+        0.12,
+        0.15
+      ],
+      "face": "barry",
+      "outfit": {
+        "colors": {
+          "shirt": "#e9e3d4",
+          "trim": "#cfc6b0",
+          "belt": "#2d2a28",
+          "hair": "#8a8a8a"
+        }
+      },
+      "attach": [
+        {
+          "prop": "clipboard",
+          "bone": "leftHand"
+        }
+      ]
     },
     "colega": {
-      "pos": [0.1, 0.12, 1.5], "face": "barry",
+      "pos": [
+        0.1,
+        0.12,
+        1.5
+      ],
+      "face": "barry",
       "outfit": {
-        "colors": { "skin": "#c99872", "hair": "#2a1810", "shirt": "#e8402a", "pants": "#2b2b33", "shoes": "#f2f2f2" },
-        "logo": { "kind": "flag_es", "size": 0.2 }
+        "colors": {
+          "skin": "#c99872",
+          "hair": "#2a1810",
+          "shirt": "#e8402a",
+          "pants": "#2b2b33",
+          "shoes": "#f2f2f2"
+        },
+        "logo": {
+          "kind": "flag_es",
+          "size": 0.2
+        }
       },
-      "attach": ["cap", { "prop": "phone", "bone": "rightHand" }]
+      "attach": [
+        "cap",
+        {
+          "prop": "phone",
+          "bone": "rightHand"
+        }
+      ]
     }
   },
   "props": {
-    "paella": { "pos": [-0.18, 0.82, 0.2] },
-    "sangria": { "pos": [0.28, 0.82, 0.12] },
-    "flotador": { "prop": "flamingo_float", "pos": [-2.3, 0.12, 1.4], "rotY": 0.6 }
+    "paella": {
+      "pos": [
+        -0.18,
+        0.82,
+        0.2
+      ]
+    },
+    "sangria": {
+      "pos": [
+        0.28,
+        0.82,
+        0.12
+      ]
+    },
+    "flotador": {
+      "prop": "flamingo_float",
+      "pos": [
+        -2.3,
+        0.12,
+        1.4
+      ],
+      "rotY": 0.6
+    }
   },
   "dialogue": [
-    { "char": "barry", "text": "Excuse me, amigo. One paella, please. And one big bucket of sangria." },
-    { "char": "paco", "text": "El cubo son quince euros. La paella, veinticinco. Y no admito quejas." },
-    { "char": "colega", "text": "Tío, ese guiri lleva seis horas al sol sin crema." },
-    { "char": "barry", "text": "I am fine. It is just a little warm.", "react": { "paco": "shock" } },
-    { "char": "paco", "text": "Chaval, pareces una gamba." },
-    { "char": "barry", "text": "Why is everybody looking at me like that?", "anim": "shock" },
-    { "char": "colega", "text": "Porque estás rojo como un semáforo, colega." },
-    { "char": "barry", "text": "Okay. Maybe. I will take the sangria first.", "anim": "angry" }
+    {
+      "char": "barry",
+      "text": "Buenos días, amigo. Una cerveza con hielo, por favor. Y un cubo de sangría."
+    },
+    {
+      "char": "paco",
+      "text": "Cerveza con hielo... Aquí eso es delito, guiri. El cubo son veinte euros.",
+      "react": {
+        "barry": "shock"
+      }
+    },
+    {
+      "char": "barry",
+      "text": "¿Y una paella, por favor?"
+    },
+    {
+      "char": "paco",
+      "text": "Con chorizo y ketchup. Treinta y cinco euros. Y no se admiten quejas."
+    },
+    {
+      "char": "colega",
+      "text": "Tío, este guiri lleva seis horas al sol y ha puesto toallas en seis tumbonas."
+    },
+    {
+      "char": "barry",
+      "text": "Estoy bien. Solo hace un poquito de calor.",
+      "react": {
+        "paco": "shock"
+      }
+    },
+    {
+      "char": "colega",
+      "text": "Pareces una gamba, colega. Estás rojo como un semáforo."
+    },
+    {
+      "char": "barry",
+      "text": "Vale. Voy a saltar desde el balcón al flotador rosa.",
+      "anim": "angry"
+    },
+    {
+      "char": "paco",
+      "text": "Tranquilo. En cinco minutos sube a por otro cubo.",
+      "react": {
+        "barry": "fall"
+      }
+    }
   ],
   "shots": [
-    { "line": 0, "type": "wide" },
-    { "line": 0, "offset": 1.6, "type": "closeUp" },
-    { "line": 1, "type": "overShoulder" },
-    { "line": 1, "offset": 2.4, "type": "insert", "id": "paella", "dist": 1.3 },
-    { "line": 2, "type": "closeUp" },
-    { "line": 3, "type": "overShoulder" },
-    { "line": 4, "type": "closeUp" },
-    { "line": 5, "type": "closeUp" },
-    { "line": 6, "type": "insert", "id": "sangria", "dist": 1.4 },
-    { "line": 7, "type": "slowZoom", "char": "barry", "from": 1.7, "to": 0.95 }
+    {
+      "line": 0,
+      "type": "wide"
+    },
+    {
+      "line": 0,
+      "offset": 2.2,
+      "type": "closeUp"
+    },
+    {
+      "line": 1,
+      "type": "overShoulder"
+    },
+    {
+      "line": 1,
+      "offset": 2.6,
+      "type": "insert",
+      "id": "sangria",
+      "pos": [
+        0.75,
+        1.25,
+        1
+      ]
+    },
+    {
+      "line": 2,
+      "type": "closeUp"
+    },
+    {
+      "line": 3,
+      "type": "overShoulder"
+    },
+    {
+      "line": 3,
+      "offset": 2.4,
+      "type": "insert",
+      "id": "paella",
+      "pos": [
+        -0.55,
+        1.3,
+        1.05
+      ]
+    },
+    {
+      "line": 4,
+      "type": "closeUp"
+    },
+    {
+      "line": 5,
+      "type": "closeUp"
+    },
+    {
+      "line": 6,
+      "type": "overShoulder"
+    },
+    {
+      "line": 7,
+      "type": "slowZoom",
+      "char": "barry",
+      "from": 1.7,
+      "to": 1.1
+    },
+    {
+      "line": 8,
+      "type": "wide",
+      "pos": [
+        -0.6,
+        1.9,
+        6.8
+      ],
+      "target": [
+        -0.4,
+        0.9,
+        0.8
+      ],
+      "fov": 46
+    }
   ],
   "tints": [
-    { "char": "barry", "match": "skin", "from": "#f4efe9", "to": "#e8402a", "start": 0, "end": "end" }
+    {
+      "char": "barry",
+      "match": "skin",
+      "from": "#f4efe9",
+      "to": "#e8402a",
+      "start": 0,
+      "end": "end"
+    }
   ]
 }

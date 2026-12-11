@@ -19,7 +19,11 @@ export class Cinematography {
   _k(id) { return this.w.chars[id]?.camScale || 1 }                       // > 1 for big-headed rigs: camera backs off
   _hy(id) { return this.w.chars[id]?.headY || this._h(id) * 0.93 }          // height of the middle of the head
   _stylised(id) { return this._k(id) > 1.25 }
-  _dd(id) { return 1 + (this._k(id) - 1) * 0.4 }                          // distance scale: framing a big head needs ~1.4x, not 2x
+  // closest the camera may get: the frame must always show at least head + shoulders with air above (about 0.9 m of the character, scaled
+  // by the head size), whatever dist/from/to a scene asks for. vertical fov in degrees.
+  _minD(id, fov) { return (1.35 * Math.max(1, this._k(id) * 0.8)) / (2 * Math.tan((fov * Math.PI) / 360)) }
+  _air(id) { return 0.05 * this._k(id) }                                    // aim a little below the head centre so there is room over the hair
+  _dd(id) { return 1 + (this._k(id) - 1) * 0.4 }                        // distance scale: framing a big head needs ~1.4x, not 2x
   // facing vector rotated about y by a quarter turn away from the other actors, so a 3/4 camera never ends up behind someone
   _aim(id, f, ang = 0.62) {
     const p = this._pos(id); let sc = 0
@@ -45,14 +49,14 @@ export class Cinematography {
     const V = (x, y, z) => new T.Vector3(x, y, z)
     if (s.type === 'closeUp') {
       const p = this._pos(s.id), h = this._h(s.id), f = this._dir(s.id), r = V(f.z, 0, -f.x)    // r = character's right-ish
-      const cs = this._k(s.id), d = (s.dist - k * s.drift * 2) * this._dd(s.id)
-      if (this._stylised(s.id)) return { pos: p.clone().addScaledVector(this._aim(s.id, f), d).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov }
-      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, s.side * cs).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov }
+      const cs = this._k(s.id), d = Math.max((s.dist - k * s.drift * 2) * this._dd(s.id), this._minD(s.id, s.fov)), ly = this._hy(s.id) - 0.02 - this._air(s.id)
+      if (this._stylised(s.id)) return { pos: p.clone().addScaledVector(this._aim(s.id, f), d).setY(this._hy(s.id)), look: p.clone().setY(ly), fov: s.fov }
+      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, s.side * cs).setY(this._hy(s.id)), look: p.clone().setY(ly), fov: s.fov }
     }
     if (s.type === 'slowZoom') {
-      const p = this._pos(s.id), f = this._dir(s.id), r = V(f.z, 0, -f.x), cs = this._k(s.id), d = lerp(s.from, s.to, ease(k)) * this._dd(s.id)
-      if (this._stylised(s.id)) return { pos: p.clone().addScaledVector(this._aim(s.id, f, 0.4), d).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov, roll: s.roll * (k - 0.5) }
-      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, 0.12 * cs).setY(this._hy(s.id)), look: p.clone().setY(this._hy(s.id) - 0.02), fov: s.fov, roll: s.roll * (k - 0.5) }
+      const p = this._pos(s.id), f = this._dir(s.id), r = V(f.z, 0, -f.x), cs = this._k(s.id), d = Math.max(lerp(s.from, s.to, ease(k)) * this._dd(s.id), this._minD(s.id, s.fov)), ly = this._hy(s.id) - 0.02 - this._air(s.id)
+      if (this._stylised(s.id)) return { pos: p.clone().addScaledVector(this._aim(s.id, f, 0.4), d).setY(this._hy(s.id)), look: p.clone().setY(ly), fov: s.fov, roll: s.roll * (k - 0.5) }
+      return { pos: p.clone().addScaledVector(f, d).addScaledVector(r, 0.12 * cs).setY(this._hy(s.id)), look: p.clone().setY(ly), fov: s.fov, roll: s.roll * (k - 0.5) }
     }
     if (s.type === 'overShoulder') {
       const a = this._pos(s.listener), b = this._pos(s.speaker), cs = Math.max(this._k(s.listener), this._k(s.speaker))

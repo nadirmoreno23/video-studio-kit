@@ -3,17 +3,17 @@
 //   const subs = new Subtitles(lines)            lines = [{ start, end, text, words?: [{text,start,end}] }]
 //   subs.draw(ctx, W, H, t)
 export class Subtitles {
-  constructor(lines, { maxLines = 2, maxChars = 26 } = {}) { this.pages = []; for (const l of lines) this.pages.push(...this._paginate(l, maxLines, maxChars)) }
+  constructor(lines, { maxLines = 2, maxChars = 26, maxWords = 9 } = {}) { this.maxLines = maxLines; this.pages = []; for (const l of lines) this.pages.push(...this._paginate(l, maxLines, maxChars, maxWords)) }
 
-  _paginate(l, maxLines, maxChars) {
+  // Long lines are cut into chunks of at most `maxWords` words (and maxChars*maxLines characters), balanced so the last chunk is
+  // never a lone word, and each chunk shows from its first word's time to the next chunk's first word: text is never cut off mid-way.
+  _paginate(l, maxLines, maxChars, maxWords) {
     const words = l.words?.length ? l.words : this._spread(l)
-    const pages = []; let cur = []
     const chars = (ws) => ws.map((w) => w.text).join(' ').length
-    for (const w of words) {
-      if (cur.length && chars(cur) + 1 + w.text.length > maxChars * maxLines) { pages.push(cur); cur = [] }
-      cur.push(w)
-    }
-    if (cur.length) pages.push(cur)
+    const limitChars = maxChars * maxLines
+    let n = 1; while (Math.ceil(words.length / n) > maxWords || chars(words) / n > limitChars) n++   // fewest chunks that fit
+    const per = Math.ceil(words.length / n), pages = []
+    for (let i = 0; i < words.length; i += per) pages.push(words.slice(i, i + per))
     return pages.map((p, i) => ({
       text: p.map((w) => w.text).join(' '),
       start: i === 0 ? l.start : p[0].start - 0.03,
@@ -26,13 +26,18 @@ export class Subtitles {
 
   draw(ctx, W, H, t) {
     const p = this.at(t); if (!p) return
-    const size = Math.round(H * 0.034), maxW = W * 0.84
+    let size = Math.round(H * 0.034); const maxW = W * 0.84
     ctx.save()
-    ctx.font = `800 ${size}px "Inter Tight", "Arial Black", Arial, sans-serif`; ctx.letterSpacing = `${Math.round(size * 0.02)}px`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-    ctx.lineJoin = 'round'; ctx.miterLimit = 2; ctx.lineWidth = Math.max(3, Math.round(size * 0.14)); ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff'
-    const lines = []; let line = ''
-    for (const w of p.text.split(' ')) { const test = line ? `${line} ${w}` : w; if (line && ctx.measureText(test).width > maxW) { lines.push(line); line = w } else line = test }
-    if (line) lines.push(line)
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.lineJoin = 'round'; ctx.miterLimit = 2; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff'
+    let lines
+    for (let tries = 0; tries < 6; tries++) {   // shrink the type until the chunk fits in maxLines: never more lines, never cut
+      ctx.font = `800 ${size}px "Inter Tight", "Arial Black", Arial, sans-serif`; ctx.letterSpacing = `${Math.round(size * 0.02)}px`; ctx.lineWidth = Math.max(3, Math.round(size * 0.14))
+      lines = []; let line = ''
+      for (const w of p.text.split(' ')) { const test = line ? `${line} ${w}` : w; if (line && ctx.measureText(test).width > maxW) { lines.push(line); line = w } else line = test }
+      if (line) lines.push(line)
+      if (lines.length <= this.maxLines) break
+      size = Math.round(size * 0.92)
+    }
     const lh = Math.round(size * 1.18), bottom = Math.round(H * 0.74)   // bottom edge ~74% down: above the platform UI
     lines.forEach((s, i) => { const y = bottom - (lines.length - 1 - i) * lh; ctx.strokeText(s, W / 2, y); ctx.fillText(s, W / 2, y) })
     ctx.restore()

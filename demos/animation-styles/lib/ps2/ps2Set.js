@@ -13,7 +13,7 @@ function chiringuito(THREE) {
   const g = new THREE.Group(), lam = (c, rep = 1, n = 32) => { const tx = muddy(THREE, c, n); tx.repeat.set(rep, rep); return new THREE.MeshLambertMaterial({ color: 0xffffff, map: tx }) }
   const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); g.add(m); return m }
   const sand = new THREE.Mesh(new THREE.PlaneGeometry(60, 60, 2, 2), lam(0xb9a574, 16)); sand.rotation.x = -Math.PI / 2; g.add(sand)
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), new THREE.MeshBasicMaterial({ color: 0x1d3a6e, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.02, -26); g.add(sea)
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(80, 30), new THREE.MeshBasicMaterial({ color: 0x1f8fd8, fog: true })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, 0.02, -26); g.add(sea)
   // wooden deck under the roof
   box(7.2, 0.12, 5.2, lam(0x7a5434, 6), 0, 0.06, 0.2)
   // roof: posts + thatch
@@ -28,7 +28,14 @@ function chiringuito(THREE) {
   const r = rng(11), bc = [0x2f7a3a, 0xb04a2a, 0xd9c36a, 0x2a5c9a]
   for (let i = 0; i < 12; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5), new THREE.MeshLambertMaterial({ color: bc[i % 4] })); b.position.set(-2.4 + i * 0.44 + r() * 0.05, 1.93, -2.55); g.add(b) }
   // table between the speakers (props sit at y = 0.82)
-  box(1.0, 0.06, 0.7, lam(0xc9c2b0, 2), 0, 0.79, 0.2); box(0.08, 0.7, 0.08, wood, 0, 0.42, 0.2)
+  box(1.0, 0.06, 0.7, lam(0xc9c2b0, 2), 0, 0.79, 0.2); box(0.1, 0.67, 0.1, wood, 0, 0.455, 0.2); box(0.5, 0.05, 0.4, wood, 0, 0.145, 0.2)   // top on one leg + foot, standing on the deck (y 0.12)
+  // six sun loungers with a towel each, on the sand in front
+  const lounger = lam(0xf2f2f2, 1, 8)
+  for (let i = 0; i < 6; i++) {
+    const x = -5.2 + i * 2.1, tw = new THREE.MeshLambertMaterial({ color: [0xe8402a, 0x2a7ad9, 0xf2c230, 0x2fa05a, 0xe86aa8, 0xffffff][i] })
+    box(0.8, 0.1, 1.9, lounger, x, 0.28, 6.4).rotation.x = -0.18
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.03, 1.2), tw); t.position.set(x, 0.36, 6.5); t.rotation.x = -0.18; g.add(t)
+  }
   g.userData.tableTop = 0.82
   // palm trees + beach umbrellas outside, cold
   const palm = (x, z, h = 3.4) => {
@@ -48,11 +55,11 @@ const STAGES = { chiringuito }
 
 // builds the scene (background, fog, lights) and returns { scene, set, lights }
 export function buildStage(THREE, name = 'chiringuito') {
-  const scene = new THREE.Scene(), cold = 0x1a2650
-  scene.background = new THREE.Color(cold); scene.fog = new THREE.Fog(0x1a2650, 9, 34)
-  // cold outside: blue sky/ground bounce + moon
-  scene.add(new THREE.HemisphereLight(0x6f86e0, 0x2b2540, 0.75))
-  const moon = new THREE.DirectionalLight(0x9fb4ff, 0.55); moon.position.set(-6, 9, 8); scene.add(moon)
+  // August noon: hard bright-blue sky and white sun outside, amber bulbs and shade under the roof (PS2 warm/cold contrast)
+  const scene = new THREE.Scene(), sky = 0x4fb0ff
+  scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(0x9fd2ff, 14, 48)
+  scene.add(new THREE.HemisphereLight(0xcfe8ff, 0xe3cf94, 1.0))                  // bright sky above, sunny sand bounce below
+  const sun = new THREE.DirectionalLight(0xfff1d0, 1.25); sun.position.set(-4, 14, 9); scene.add(sun)
   // warm inside: amber bulbs under the roof, plus a soft key from the bar
   const warm = (x, y, z, i, d) => { const l = new THREE.PointLight(0xff9a3c, i, d, 1.4); l.position.set(x, y, z); scene.add(l); return l }
   const lights = [warm(-1.8, 2.3, 0.6, 2.2, 8), warm(1.8, 2.3, 0.6, 2.2, 8), warm(0, 2.2, -1.6, 1.6, 7)]

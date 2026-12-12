@@ -74,7 +74,7 @@ The "cine" object (this is what the engine plays, with no manual retouching):
 - Keep big creatures far from the actors: trex 6+ m, triceratops 5+ m, meteorite 5+ m (put them BEHIND the actors, z lower than theirs), and never between the camera and the actor.
 - cast: { id: { base, pos:[x,y,z], face:"otherId" | rotY:radians, outfit:{ colors:{ zone:"#rrggbb" }, logo:{ kind:"flag_uk|flag_es|crest|stripes|text", size:0.2, text? } }, attach:[ "sunglasses" | { prop, bone?, scale?, off?:[x,y,z] } ] } }. Position rules of the chosen set: ${STAGES.map((s) => `[${s}] y = ${stageInfo(s).y}, x within ±${stageInfo(s).xMax}`).join('; ')}.
   Zones on an archetype with a baked-in texture are NOT recolourable (only hair): make those characters different with attach and the logo.
-- props: { id: { prop:"<scene prop>", pos:[x,y,z], rotY?, appear?, vanish?, path?: { from:[x,y,z], to:[x,y,z], start, end } } }. appear / vanish / path.start / path.end are seconds or { line, offset } (the line index of the dialogue, which follows the real voice timing: prefer it). A prop with a path walks from "from" to "to" and turns to face where it goes (a raptors_pack crossing the dirt path: from [-6,0,-1.6] to [7,0,-1.6]). Chiringuito: on the bar the top is y 1.11; on the deck y 0.12.
+- props: { id: { prop:"<scene prop>", pos:[x,y,z], rotY?, appear?, vanish?, topple?: { at } (the creature falls on its side and stays down: use it on the meteorite line for every creature that must die), path?: { from:[x,y,z], to:[x,y,z], start, end } } }. Optional top-level "moves": [{ char, line, offset?, pos:[x,y,z], rotY? | face? }] re-places an actor from that line on (do it on a camera cut). appear / vanish / path.start / path.end are seconds or { line, offset } (the line index of the dialogue, which follows the real voice timing: prefer it). A prop with a path walks from "from" to "to" and turns to face where it goes (a raptors_pack crossing the dirt path: from [-6,0,-1.6] to [7,0,-1.6]). Chiringuito: on the bar the top is y 1.11; on the deck y 0.12.
 - lighting: [{ state: "${LIGHT_STATES.join('|')}", line?: dialogueIndex, offset?: seconds, at?: seconds, end?: "end" }]. meteor_flash = intense orange flash, then red sky, smoke and a hot light (jurassic set): use it on the line where the meteorite arrives, with the meteorite prop "appear"ing at the same time.
 - dialogue: one entry per spoken line, in order: { char, text, anim? (talk by default; any universal animation), react?: { otherId: "shock" }, then?: { anim:"fall", pos:[x,y,z], rotY? } (what the speaker does right after the line) }. The text is exactly what is said (the engine lip-syncs it and burns the captions): at most 2.4 words per second, no stage directions, no links, no social handles.
 - shots: camera cuts by line index: { line, offset?:seconds, type: ${SHOTS.join(' | ')}, char?, id? (insert: a prop id), pos?:[x,y,z] and target?:[x,y,z] (insert/wide: where the camera stands and looks), fov?, from?/to? (slowZoom distance) }. Use wide to open, closeUp on the speaker, overShoulder for dialogue, insert for a prop, a slowZoom on the last line. Always cover every line.
@@ -191,16 +191,18 @@ export async function ps2Preview(slug, p) {
   return { seconds: secs, stills: files };
 }
 
-// Final video: one ElevenLabs voice per character when a key exists (otherwise silent with the estimated timing), then the render.
+// Final video: one ElevenLabs voice per character (mandatory: no key / API error aborts, never a silent video), then the render.
 export async function ps2Render(slug, p, log = () => {}) {
   const f = writeCineFiles(slug, p);
-  let voiced = false;
-  try { await run('node', ['voice-cine.mjs', f.scene, '--story', f.story], { onLine: (l) => /^line |voice\.wav/.test(l) && log('Voice · ' + l.slice(0, 110)) }); voiced = true; }
-  catch (e) { log('No ElevenLabs voice (' + String(e.message).split('\n')[0].slice(0, 120) + '): rendering silent with estimated timing'); await run('node', ['voice-cine.mjs', f.scene, '--story', f.story, '--dry']); }
+  // the voice is mandatory: if voice-cine fails (no key, a character without a voice, API error) we ABORT with the error instead of rendering a silent video
+  try { await run('node', ['voice-cine.mjs', f.scene, '--story', f.story], { onLine: (l) => /^line |voice\.wav|\[voice\]/.test(l) && log('Voice · ' + l.slice(0, 110)) }); }
+  catch (e) { throw new Error('Voice generation failed, no video rendered (it would be silent): ' + String(e.message).replace(/^voice-cine\.mjs failed \(\d+\): /, '').trim().slice(-300)); }
+  const wav = path.join(DEMO, 'voice.wav'); if (!fs.existsSync(wav) || fs.statSync(wav).size < 10000) throw new Error('Voice generation produced no voice.wav: no video rendered');
   log('Rendering with styles/ps2.js (no arcade HUD)…');
-  const args = ['render.cjs', 'video', '--story', f.story]; if (voiced) args.push('--audio', 'voice.wav');
-  await run('node', args, { onLine: (l) => /Video:|error/i.test(l) && log('Render · ' + l.slice(0, 110)) });
+  await run('node', ['render.cjs', 'video', '--story', f.story, '--audio', 'voice.wav'], { onLine: (l) => /Video:|error/i.test(l) && log('Render · ' + l.slice(0, 110)) });
   const out = path.join(DEMO, 'out', 'video.mp4'); if (!fs.existsSync(out)) throw new Error('the render produced no video');
   fs.mkdirSync(path.join(PROJECTS, slug), { recursive: true }); fs.copyFileSync(out, path.join(PROJECTS, slug, 'final.mp4'));
-  return { voiced };
+  const probe = await run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', out]).catch(() => null);
+  if (probe !== null && !probe.trim()) throw new Error('the rendered video has no audio track');
+  return { voiced: true };
 }

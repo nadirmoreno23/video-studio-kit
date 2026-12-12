@@ -127,7 +127,7 @@ export const LIB = {
     k.box(g, 0.02, 0.015, 0.1, '#e8e8e8', -0.2, -0.47, 0)
     return g } },
   // ---- head: cigarette in the corner of the mouth. Origin at the lips, +z forward. Chunky on purpose: a real one would be 1 pixel at PS2 resolution
-  segarro: { kind: 'head', attach: { bone: 'head', anchor: 'eyes', off: [0.035, -0.15, 0.055], scale: 1.3 }, build(T) {
+  segarro: { kind: 'head', attach: { bone: 'head', anchor: 'eyes', off: [0.03, -0.088, 0.085], scale: 1.3 }, build(T) {
     const k = kit(T), g = new T.Group(), q = new T.Group(), R = Math.PI / 2 + 0.2
     k.cyl(q, 0.0085, 0.0085, 0.09, '#f1eee4', 0, 0.06, 0, 6)                       // paper
     k.cyl(q, 0.0092, 0.0092, 0.03, '#d99a4a', 0, 0.0, 0, 6)                        // filter

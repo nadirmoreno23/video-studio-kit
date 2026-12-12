@@ -68,6 +68,8 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
     for (const [who, anim] of Object.entries(d.react || {})) if (cues[who]) { cues[who].push({ t: l.start + 0.15, anim }); if (!/fall|death/i.test(anim)) cues[who].push({ t: l.end + 0.1, anim: 'idle' }) }
   })
   for (const a of script.anims || []) if (cues[a.char]) cues[a.char].push({ t: a.at, anim: a.anim })
+  // script.moves: [{ char, at | line + offset, pos, rotY?, face? }]: the actor is placed somewhere new from that moment (use it on a cut, so the jump is never seen)
+  for (const m of script.moves || []) if (cues[m.char]) { const tt = m.at ?? ((lines[Math.min(lines.length - 1, m.line ?? 0)]?.start ?? 0) + (m.offset || 0)); const to = m.face ? (chars[m.face]?.root || props[m.face]?.root)?.position : null; moves.push({ char: m.char, t: tt, pos: m.pos, rotY: to ? Math.atan2(to.x - m.pos[0], to.z - m.pos[2]) : m.rotY }) }
   // a logical name the model has no clip for falls back to idle (so nobody freezes in a T-pose)
   for (const id of ids) animators[id].setCues(cues[id].map((c) => ({ ...c, anim: animators[id].has(c.anim) || !animators[id].has('idle') ? c.anim : 'idle' })))
 
@@ -111,6 +113,11 @@ export async function createCutscene({ renderer, W, H, scenePath, lw = 405, lh =
         const u = Math.max(0, Math.min(1, (t - s) / Math.max(0.01, e - s))); moving = t > s && t < e
         root.position.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u)
         if (p.path.face !== false) root.rotation.y = Math.atan2(b[0] - a[0], b[2] - a[2]) + (p.rotY || 0)
+      }
+      if (p.topple) {   // topple: { at, rotZ? (default 90 deg: lies on its side), dur? }: after the hit it falls over and stays down on the ground
+        const at = tm(p.topple.at ?? p.topple), u = Math.max(0, Math.min(1, (t - at) / (p.topple.dur || 0.5))), e = u * u * (3 - 2 * u)
+        root.rotation.z = e * (p.topple.rotZ ?? Math.PI / 2); root.position.y = p.pos?.[1] ?? 0
+        if (u > 0) { root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(root); if (!bb.isEmpty()) root.position.y += (p.pos?.[1] ?? 0) - bb.min.y + 0.02 }
       }
       root.traverse((o) => { if (o.userData?.tick) o.userData.tick(t, { moving }) })
     }

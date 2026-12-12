@@ -1,0 +1,15 @@
+{
+  "format": "vertical",
+  "size": [
+    1080,
+    1920
+  ],
+  "beats": [
+    {
+      "style": "ps2",
+      "seconds": 37.23,
+      "cine": "scenes/web-estilo-cinem-tica-ps2-styles-p-2.json",
+      "line": "Segarro y la Extinción"
+    }
+  ]
+}

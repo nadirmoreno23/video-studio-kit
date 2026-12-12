@@ -13,8 +13,8 @@ const HEX = (c) => (typeof c === 'number' ? c : parseInt(String(c).replace('#', 
 function kit(THREE) {
   const cache = new Map()
   const mat = (c, o = {}) => {
-    const k = `${c}|${o.emit || ''}|${o.alpha || ''}`; if (cache.has(k)) return cache.get(k)
-    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, map: muddy(THREE, HEX(c), 8, o.noise ?? 26), shininess: o.shine ?? 6, specular: 0x0c0c0c, flatShading: true })
+    const k = `${c}|${o.emit || ''}|${o.alpha || ''}|${o.shine || ''}`; if (cache.has(k)) return cache.get(k)
+    const m = new THREE.MeshPhongMaterial({ color: 0xffffff, map: muddy(THREE, HEX(c), 8, o.noise ?? 26), shininess: o.shine ? 45 : 4, specular: o.shine ? 0xffeebb : 0x0c0c0c, flatShading: true })
     if (o.emit) { m.emissive = new THREE.Color(HEX(o.emit)); m.emissiveIntensity = 0.9 }
     m.userData = { ps2: true, baseColor: m.color.clone() }
     cache.set(k, m); return m
@@ -39,13 +39,13 @@ export const LIB = {
   // ---- head: origin at its anchor; +z = face front, +y = up -----------------------------------------------------------
   sunglasses: { kind: 'head', attach: { bone: 'head', anchor: 'eyes', scale: 0.8 }, build(T) {
     const k = kit(T), g = new T.Group(), blk = '#101018'
-    for (const s of [-1, 1]) { k.box(g, 0.062, 0.04, 0.012, blk, s * 0.038, 0, 0.004); k.box(g, 0.054, 0.03, 0.004, '#2a3a66', s * 0.038, 0, 0.011, null, { shine: 40 }); k.box(g, 0.012, 0.012, 0.09, blk, s * 0.074, 0.005, -0.04) }
+    for (const s of [-1, 1]) { k.box(g, 0.062, 0.04, 0.012, blk, s * 0.038, 0, 0.004); k.box(g, 0.054, 0.03, 0.004, '#2a3a66', s * 0.038, 0, 0.011, null, { shine: 45 }); k.box(g, 0.012, 0.012, 0.09, blk, s * 0.074, 0.005, -0.04) }
     k.box(g, 0.03, 0.008, 0.01, blk, 0, 0.01, 0.004); k.box(g, 0.158, 0.008, 0.012, blk, 0, 0.022, 0.004)
     return g } },
   crown: { kind: 'head', attach: { bone: 'head', anchor: 'top', off: [0, -0.03, 0] }, build(T) {
     const k = kit(T), g = new T.Group(), gold = '#e8b820'
-    k.cyl(g, 0.088, 0.082, 0.05, gold, 0, 0.025, 0, 10)
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; k.cone(g, 0.02, 0.06, gold, Math.cos(a) * 0.082, 0.078, Math.sin(a) * 0.082, 4); k.sph(g, 0.011, i % 2 ? '#d02030' : '#2060d0', Math.cos(a) * 0.082, 0.112, Math.sin(a) * 0.082) }
+    k.cyl(g, 0.088, 0.082, 0.05, gold, 0, 0.025, 0, 10, null, { shine: 45 })
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; k.cone(g, 0.02, 0.06, gold, Math.cos(a) * 0.082, 0.078, Math.sin(a) * 0.082, 4, null, { shine: 45 }); k.sph(g, 0.011, i % 2 ? '#d02030' : '#2060d0', Math.cos(a) * 0.082, 0.112, Math.sin(a) * 0.082) }
     k.sph(g, 0.014, '#d02030', 0, 0.03, 0.09)
     return g } },
   cap: { kind: 'head', attach: { bone: 'head', anchor: 'top', off: [0, -0.04, 0] }, build(T) {
@@ -66,21 +66,21 @@ export const LIB = {
   // ---- hand: origin at the grip, +y up (KayKit hand slots are authored this way) ------------------------------------------
   beer_mug: { kind: 'hand', attach: { bone: 'rightHand' }, build(T) {
     const k = kit(T), g = new T.Group()
-    k.cyl(g, 0.043, 0.04, 0.115, '#e0a020', 0, 0, 0, 8, null, { shine: 30 }); k.cyl(g, 0.046, 0.046, 0.026, '#fbf6e6', 0, 0.065, 0, 8)
-    k.tor(g, 0.03, 0.008, '#d8d8e0', 0.055, 0, 0, null, Math.PI * 2, { shine: 30 })
+    k.cyl(g, 0.043, 0.04, 0.115, '#e0a020', 0, 0, 0, 8, null, { shine: 45 }); k.cyl(g, 0.046, 0.046, 0.026, '#fbf6e6', 0, 0.065, 0, 8)
+    k.tor(g, 0.03, 0.008, '#d8d8e0', 0.055, 0, 0, null, Math.PI * 2, { shine: 45 })
     return g } },
   phone: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.75 }, build(T) {
     const k = kit(T), g = new T.Group()
-    k.box(g, 0.07, 0.14, 0.01, '#14141a', 0, 0, 0); k.box(g, 0.062, 0.122, 0.004, '#6fb8ff', 0, 0, 0.006, null, { emit: '#3a78c0' })
+    k.box(g, 0.07, 0.14, 0.01, '#14141a', 0, 0, 0, null, { shine: 45 }); k.box(g, 0.062, 0.122, 0.004, '#6fb8ff', 0, 0, 0.006, null, { emit: '#3a78c0', shine: 45 })
     return g } },
   torch: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.6 }, build(T) {
     const k = kit(T), g = new T.Group()
-    k.cyl(g, 0.016, 0.02, 0.3, '#6a4524', 0, 0.06, 0, 6); k.cyl(g, 0.03, 0.02, 0.06, '#2a2a2e', 0, 0.22, 0, 6)
+    k.cyl(g, 0.016, 0.02, 0.3, '#6a4524', 0, 0.06, 0, 6); k.cyl(g, 0.03, 0.02, 0.06, '#2a2a2e', 0, 0.22, 0, 6, null, { shine: 45 })
     k.cone(g, 0.04, 0.12, '#ff7a1a', 0, 0.3, 0, 5, null, { emit: '#ff5a00' }); k.cone(g, 0.022, 0.08, '#ffe14a', 0, 0.29, 0, 4, null, { emit: '#ffd000' })
     return g } },
   clipboard: { kind: 'hand', attach: { bone: 'leftHand', scale: 0.6 }, build(T) {
     const k = kit(T), g = new T.Group()
-    k.box(g, 0.2, 0.27, 0.014, '#8a5a30', 0, 0, 0); k.box(g, 0.17, 0.23, 0.004, '#f4f1e6', 0, -0.005, 0.009); k.box(g, 0.06, 0.03, 0.02, '#b0b4bc', 0, 0.125, 0.012)
+    k.box(g, 0.2, 0.27, 0.014, '#8a5a30', 0, 0, 0); k.box(g, 0.17, 0.23, 0.004, '#f4f1e6', 0, -0.005, 0.009); k.box(g, 0.06, 0.03, 0.02, '#b0b4bc', 0, 0.125, 0.012, null, { shine: 45 })
     for (let i = 0; i < 5; i++) k.box(g, 0.13, 0.006, 0.002, '#3a4a6a', 0, 0.07 - i * 0.04, 0.012)
     return g } },
   towel: { kind: 'body', attach: { bone: 'chest', anchor: 'neck' }, build(T) {
@@ -112,7 +112,46 @@ export const LIB = {
     const k = kit(T), g = new T.Group()
     const sack = k.sph(g, 0.22, '#9a7340', 0, 0.2, 0, [1, 1.05, 1]); k.cyl(g, 0.07, 0.1, 0.1, '#9a7340', 0, 0.42, 0, 7); k.cyl(g, 0.085, 0.085, 0.025, '#c9302c', 0, 0.38, 0, 7)
     const lbl = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), new T.MeshPhongMaterial({ map: label(T, '€', '#9a7340', '#f2c200'), shininess: 6, specular: 0x0c0c0c })); lbl.position.set(0, 0.22, 0.205); g.add(lbl); void sack
-    for (let i = 0; i < 6; i++) k.cyl(g, 0.04, 0.04, 0.012, '#f2c200', 0.25 + (i % 3) * 0.07, 0.006 + Math.floor(i / 3) * 0.012, 0.12 - i * 0.05, 8, null, { emit: '#a07a00' })
+    for (let i = 0; i < 6; i++) k.cyl(g, 0.04, 0.04, 0.012, '#f2c200', 0.25 + (i % 3) * 0.07, 0.006 + Math.floor(i / 3) * 0.012, 0.12 - i * 0.05, 8, null, { emit: '#a07a00', shine: 45 })
+    return g } },
+  // ---- detail props for INSERT shots (extreme close-ups on hands / objects): metal, glass and screens shine, paper and cloth stay matte ----------
+  datafono: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.8 }, build(T) {
+    const k = kit(T), g = new T.Group()
+    k.box(g, 0.075, 0.17, 0.032, '#2a2c32', 0, 0, 0, null, { shine: 45 }); k.box(g, 0.058, 0.044, 0.004, '#9be8a0', 0, 0.045, 0.018, null, { emit: '#4ab060', shine: 45 })
+    for (let i = 0; i < 9; i++) k.box(g, 0.014, 0.011, 0.005, '#c8ccd4', -0.02 + (i % 3) * 0.02, -0.005 - Math.floor(i / 3) * 0.02, 0.018, null, { shine: 45 })
+    k.box(g, 0.05, 0.008, 0.01, '#d82a2a', 0, -0.075, 0.017, null, { shine: 45 }); k.box(g, 0.064, 0.004, 0.034, '#101014', 0, 0.086, 0)
+    return g } },
+  billete: { kind: 'hand', attach: { bone: 'rightHand', scale: 1 }, build(T) {
+    const k = kit(T), g = new T.Group()
+    k.box(g, 0.07, 0.15, 0.002, '#7fb36e', 0, 0, 0); k.box(g, 0.058, 0.138, 0.0025, '#a4cf8a', 0, 0, 0); k.box(g, 0.02, 0.03, 0.003, '#4a7a3c', -0.015, 0.04, 0); k.box(g, 0.008, 0.14, 0.003, '#d8c860', 0.022, 0, 0, null, { shine: 45 })
+    for (let i = 0; i < 3; i++) k.box(g, 0.03, 0.006, 0.003, '#4a7a3c', -0.005, -0.02 - i * 0.02, 0)
+    return g } },
+  lata: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.9 }, build(T) {
+    const k = kit(T), g = new T.Group()
+    k.cyl(g, 0.033, 0.033, 0.12, '#d8281e', 0, 0, 0, 10, null, { shine: 45 }); k.cyl(g, 0.034, 0.034, 0.02, '#e8eaee', 0, 0.062, 0, 10, null, { shine: 45 }); k.cyl(g, 0.034, 0.034, 0.01, '#e8eaee', 0, -0.062, 0, 10, null, { shine: 45 })
+    k.cyl(g, 0.034, 0.034, 0.03, '#f4f4f4', 0, 0.0, 0, 10); k.box(g, 0.012, 0.004, 0.012, '#b8bcc4', 0.012, 0.074, 0.01, null, { shine: 45 })
+    return g } },
+  vaso: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.9 }, build(T) {
+    const k = kit(T), g = new T.Group()
+    k.cyl(g, 0.042, 0.034, 0.12, '#d6ecf2', 0, 0, 0, 10, null, { shine: 45 }); k.cyl(g, 0.039, 0.032, 0.085, '#e9a63a', 0, -0.012, 0, 10, null, { shine: 45, emit: '#5a3a08' })
+    for (const [x, z] of [[-0.012, 0.008], [0.012, -0.006], [0.002, 0.016]]) k.box(g, 0.022, 0.022, 0.022, '#f2fafc', x, 0.034, z, [0.4, 0.5, 0.2], { shine: 45 })
+    k.cyl(g, 0.005, 0.005, 0.1, '#e03a3a', 0.018, 0.05, 0, 5, [0, 0, -0.25])
+    return g } },
+  cigarro: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.8 }, build(T) {
+    const k = kit(T), g = new T.Group(), q = new T.Group()
+    k.cyl(q, 0.0085, 0.0085, 0.085, '#f4f2ea', 0, 0.055, 0, 6); k.cyl(q, 0.0092, 0.0092, 0.03, '#d99a4a', 0, 0.0, 0, 6)
+    k.cyl(q, 0.0088, 0.0088, 0.012, '#ff5a10', 0, 0.105, 0, 6, null, { emit: '#ff4000' }); k.cyl(q, 0.0082, 0.0082, 0.01, '#8a8a8a', 0, 0.116, 0, 6)
+    q.rotation.z = 0.9; q.position.set(0.02, 0.01, 0); g.add(q)
+    return g } },
+  cadena_oro: { kind: 'body', attach: { bone: 'chest', anchor: 'neck', off: [0, -0.02, 0.02] }, build(T) {
+    const k = kit(T), g = new T.Group(), gold = '#e8b820'
+    k.tor(g, 0.1, 0.007, gold, 0, -0.04, 0.06, [0, 0, Math.PI], Math.PI, { shine: 45 })
+    k.cyl(g, 0.02, 0.02, 0.008, gold, 0, -0.145, 0.07, 8, [Math.PI / 2, 0, 0], { shine: 45 }); k.sph(g, 0.011, '#d02030', 0, -0.145, 0.078, null, { shine: 45 })
+    return g } },
+  reloj_oro: { kind: 'hand', attach: { bone: 'leftHand', scale: 0.8 }, build(T) {
+    const k = kit(T), g = new T.Group(), gold = '#e8b820'
+    k.tor(g, 0.034, 0.007, gold, 0, 0, 0, [Math.PI / 2, 0, 0], Math.PI * 2, { shine: 45 }); k.cyl(g, 0.02, 0.02, 0.008, gold, 0, 0, 0.032, 10, [Math.PI / 2, 0, 0], { shine: 45 })
+    k.cyl(g, 0.016, 0.016, 0.004, '#101418', 0, 0, 0.037, 10, [Math.PI / 2, 0, 0], { shine: 45 }); k.box(g, 0.002, 0.012, 0.002, '#f2f2f2', 0, 0.005, 0.04)
     return g } },
   // ================= SEGARRO EN EL JURASICO =================================================================================
   // ---- body: cross-body bag, origin at the chest anchor, +z = front, +y up (authored for a 0.36 m wide torso) ----------------
@@ -123,11 +162,11 @@ export const LIB = {
     for (const z of [0.115, -0.115]) k.box(g, 0.04, len, 0.012, blk, -0.045, -0.12, z, [0, 0, ang])
     k.box(g, 0.05, 0.05, 0.25, blk, 0.115, 0.2, 0, [0, 0, 0])                   // strap over the shoulder
     // the bag itself rests on the left hip
-    k.box(g, 0.2, 0.17, 0.09, blk, -0.2, -0.42, 0); k.box(g, 0.21, 0.07, 0.095, flap, -0.2, -0.36, 0); k.box(g, 0.03, 0.035, 0.1, '#8a8e96', -0.2, -0.385, 0, null, { shine: 30 })
+    k.box(g, 0.2, 0.17, 0.09, blk, -0.2, -0.42, 0); k.box(g, 0.21, 0.07, 0.095, flap, -0.2, -0.36, 0); k.box(g, 0.03, 0.035, 0.1, '#8a8e96', -0.2, -0.385, 0, null, { shine: 45 })
     k.box(g, 0.02, 0.015, 0.1, '#e8e8e8', -0.2, -0.47, 0)
     return g } },
   // ---- head: cigarette in the corner of the mouth. Origin at the lips, +z forward. Chunky on purpose: a real one would be 1 pixel at PS2 resolution
-  segarro: { kind: 'head', attach: { bone: 'head', anchor: 'eyes', off: [0.035, -0.15, 0.055], scale: 1.3 }, build(T) {
+  segarro: { kind: 'head', attach: { bone: 'head', anchor: 'eyes', off: [0.03, -0.088, 0.085], scale: 1.3 }, build(T) {
     const k = kit(T), g = new T.Group(), q = new T.Group(), R = Math.PI / 2 + 0.2
     k.cyl(q, 0.0085, 0.0085, 0.09, '#f1eee4', 0, 0.06, 0, 6)                       // paper
     k.cyl(q, 0.0092, 0.0092, 0.03, '#d99a4a', 0, 0.0, 0, 6)                        // filter
@@ -145,56 +184,62 @@ export const LIB = {
   // ---- hand: classic flip lighter with a flame; origin at the grip, +y up ------------------------------------------------------
   lighter: { kind: 'hand', attach: { bone: 'rightHand', scale: 0.9 }, build(T) {
     const k = kit(T), g = new T.Group(), steel = '#c9ccd4'
-    k.box(g, 0.036, 0.056, 0.014, steel, 0, 0, 0, null, { shine: 30 }); k.box(g, 0.038, 0.022, 0.016, '#b4b8c0', 0, 0.039, 0, null, { shine: 30 })
+    k.box(g, 0.036, 0.056, 0.014, steel, 0, 0, 0, null, { shine: 45 }); k.box(g, 0.038, 0.022, 0.016, '#b4b8c0', 0, 0.039, 0, null, { shine: 45 })
     k.cyl(g, 0.009, 0.009, 0.02, '#3a3a40', 0, 0.058, 0, 6)
     k.cone(g, 0.013, 0.05, '#ff8a1a', 0, 0.09, 0, 5, null, { emit: '#ff5a00' }); k.cone(g, 0.0075, 0.032, '#ffe14a', 0, 0.083, 0, 4, null, { emit: '#ffd000' })
     g.userData.flicker = true
     return g } },
 
   // ---- scene creatures: low-poly, flat matte colour + NearestFilter noise, built facing +z, feet on y = 0 ------------------------------
-  // trex: 4 m tall, mouth wide open, tiny arms. userData.tick(t) breathes and swings the jaw a little.
+  // trex: 4 m tall, mouth wide open, tiny arms. Readable from every side: big wedge head, S-curved neck, tall digitigrade legs, striped flank, a tail that tapers.
+  // userData.tick(t) breathes and swings the jaw a little.
   trex: { kind: 'scene', build(T) {
-    const k = kit(T), g = new T.Group(), skin = '#4f6e3a', dark = '#2f4a28', belly = '#c2b172', tooth = '#f1ead2'
-    k.sph(g, 1, skin, 0, 2.05, -0.6, [0.78, 0.88, 1.55]); k.sph(g, 1, belly, 0, 1.78, -0.3, [0.6, 0.68, 1.35])
-    k.cone(g, 0.64, 3.2, skin, 0, 1.9, -3.55, 7, [-Math.PI / 2 - 0.1, 0, 0])               // tail
-    for (let i = 0; i < 6; i++) k.cone(g, 0.11, 0.3, dark, 0, 2.98 - i * 0.12 + (i > 3 ? -0.1 : 0), 0.4 - i * 0.55, 4)   // back spikes
+    const k = kit(T), g = new T.Group(), skin = '#587a3c', dark = '#2c4524', belly = '#d2c27c', stripe = '#8a5a2a', tooth = '#f1ead2'
+    const torso = k.sph(g, 1, skin, 0, 2.1, -0.6, [0.74, 0.86, 1.5]); torso.rotation.x = -0.12            // chest higher than the hips
+    k.sph(g, 1, belly, 0, 1.82, -0.25, [0.56, 0.62, 1.25])
+    k.cone(g, 0.56, 3.5, skin, 0, 2.15, -3.7, 7, [-Math.PI / 2 + 0.16, 0, 0])                           // tail: thick at the hips, tapering, held out level
+    k.cone(g, 0.26, 1.2, dark, 0, 2.1, -5.0, 6, [-Math.PI / 2 + 0.2, 0, 0])
+    for (let i = 0; i < 7; i++) k.cone(g, 0.1, 0.28, dark, 0, 3.0 - i * 0.14, 0.75 - i * 0.55, 4)        // back spikes
     for (const s of [-1, 1]) {
-      k.sph(g, 1, skin, s * 0.64, 1.55, -0.55, [0.5, 0.88, 0.72])                             // thigh
-      k.cyl(g, 0.21, 0.15, 1.0, skin, s * 0.64, 0.78, -0.4, 7, [0.35, 0, 0])                  // shin
-      k.box(g, 0.36, 0.14, 0.7, skin, s * 0.64, 0.07, -0.1)                                   // foot
-      for (let j = 0; j < 3; j++) k.cone(g, 0.075, 0.32, tooth, s * 0.64 + (j - 1) * 0.13, 0.1, 0.34, 4, [Math.PI / 2, 0, 0])
-      k.cyl(g, 0.06, 0.09, 0.55, skin, s * 0.54, 2.3, 0.95, 6, [1.0, 0, 0])                    // short arm
-      for (let j = 0; j < 2; j++) k.cone(g, 0.03, 0.16, tooth, s * 0.54 + (j - 0.5) * 0.07, 2.12, 1.2, 4, [Math.PI / 2, 0, 0])
+      k.sph(g, 1, skin, s * 0.7, 1.7, -0.6, [0.42, 0.9, 0.68])                                           // thigh
+      k.cyl(g, 0.2, 0.12, 1.2, skin, s * 0.7, 0.85, -0.2, 7, [0.6, 0, 0])                                // shin sloping forward
+      k.cyl(g, 0.09, 0.11, 0.7, skin, s * 0.7, 0.4, -0.55, 6, [-0.55, 0, 0])                             // lower leg back to the ankle
+      k.box(g, 0.34, 0.14, 0.75, skin, s * 0.7, 0.07, 0.0)                                                // foot
+      for (let j = 0; j < 3; j++) k.cone(g, 0.075, 0.34, tooth, s * 0.7 + (j - 1) * 0.13, 0.1, 0.44, 4, [Math.PI / 2, 0, 0])
+      k.cyl(g, 0.06, 0.09, 0.6, skin, s * 0.56, 2.25, 1.0, 6, [1.0, 0, 0])                               // short arm
+      for (let j = 0; j < 2; j++) k.cone(g, 0.03, 0.17, tooth, s * 0.56 + (j - 0.5) * 0.07, 2.05, 1.3, 4, [Math.PI / 2, 0, 0])
     }
-    k.cyl(g, 0.4, 0.6, 1.3, skin, 0, 2.95, 0.95, 8, [0.55, 0, 0])                              // neck
-    const head = new T.Group(); head.position.set(0, 0, 0); g.add(head)
-    k.box(head, 0.8, 0.56, 1.25, skin, 0, 3.58, 1.85); k.box(head, 0.62, 0.4, 0.32, skin, 0, 3.5, 2.55); k.box(head, 0.92, 0.14, 0.5, dark, 0, 3.92, 1.5)
-    for (const s of [-1, 1]) { k.sph(head, 0.1, '#e8c030', s * 0.41, 3.8, 1.72); k.sph(head, 0.048, '#111111', s * 0.46, 3.8, 1.8); k.box(head, 0.06, 0.04, 0.05, dark, s * 0.2, 3.5, 2.7) }
-    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.cone(head, 0.045, 0.17, tooth, s * 0.3, 3.2, 1.4 + i * 0.22, 4, [Math.PI, 0, 0])
-    const jaw = new T.Group(); jaw.position.set(0, 3.3, 1.25); g.add(jaw)                       // pivot at the hinge; opened 0.5 rad
-    k.box(jaw, 0.62, 0.2, 1.1, skin, 0, -0.02, 0.55); k.box(jaw, 0.4, 0.06, 0.9, '#a02030', 0, 0.08, 0.52)
-    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) k.cone(jaw, 0.04, 0.15, tooth, s * 0.25, 0.14, 0.25 + i * 0.19, 4)
+    k.cyl(g, 0.4, 0.62, 1.0, skin, 0, 2.7, 0.7, 8, [0.35, 0, 0]); k.cyl(g, 0.36, 0.42, 1.0, skin, 0, 3.4, 1.15, 8, [-0.25, 0, 0])   // S-curved neck
+    const head = new T.Group(); g.add(head)
+    k.box(head, 1.0, 0.72, 1.6, skin, 0, 3.7, 2.1); k.box(head, 0.78, 0.5, 0.5, skin, 0, 3.62, 3.05); k.box(head, 1.1, 0.16, 0.6, dark, 0, 4.12, 1.7)   // skull, snout, brow
+    k.box(head, 0.4, 0.22, 0.3, '#c9b27a', 0, 3.78, 3.3)                                                  // nose
+    for (const s of [-1, 1]) { k.sph(head, 0.11, '#e8c030', s * 0.51, 3.95, 1.9); k.sph(head, 0.05, '#111111', s * 0.56, 3.95, 1.99); k.box(head, 0.06, 0.04, 0.05, dark, s * 0.2, 3.72, 3.3) }
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.cone(head, 0.05, 0.19, tooth, s * 0.36, 3.3, 1.55 + i * 0.28, 4, [Math.PI, 0, 0])
+    const jaw = new T.Group(); jaw.position.set(0, 3.38, 1.45); g.add(jaw)                                    // pivot at the hinge; opened 0.5 rad
+    k.box(jaw, 0.74, 0.24, 1.5, skin, 0, -0.02, 0.75); k.box(jaw, 0.5, 0.06, 1.2, '#a02030', 0, 0.1, 0.7)
+    for (let i = 0; i < 5; i++) for (const s of [-1, 1]) k.cone(jaw, 0.045, 0.17, tooth, s * 0.3, 0.16, 0.3 + i * 0.25, 4)
     jaw.rotation.x = 0.5
-    g.userData.tick = (t) => { jaw.rotation.x = 0.5 + Math.sin(t * 3.1) * 0.06; g.position.y = 0; head.position.y = Math.sin(t * 1.6) * 0.02 }
+    g.userData.tick = (t) => { jaw.rotation.x = 0.5 + Math.sin(t * 3.1) * 0.06; head.position.y = Math.sin(t * 1.6) * 0.02 }
     return g } },
-  // triceratops: about 3.6 m long, 1.8 m high, scared/uncomfortable face (round white eyes with tiny pupils, worried brows, a sweat drop)
+  // triceratops: about 3.8 m long, 2 m high, scared/uncomfortable face (round white eyes with tiny pupils, worried brows, a sweat drop).
+  // Seen from the side: long barrel body on four thick legs, a thick frill that rises behind the head, three horns.
   triceratops: { kind: 'scene', build(T) {
-    const k = kit(T), g = new T.Group(), skin = '#76876a', frill = '#b5603f', horn = '#efe6c8', dark = '#1b1b1b'
-    k.sph(g, 1, skin, 0, 1.2, -0.5, [0.92, 0.82, 1.55]); k.sph(g, 1, '#a9b38a', 0, 0.95, -0.35, [0.7, 0.55, 1.3])
-    k.cone(g, 0.4, 1.5, skin, 0, 1.05, -2.5, 6, [-Math.PI / 2 - 0.12, 0, 0])
-    for (const [x, z] of [[-0.66, 0.55], [0.66, 0.55], [-0.66, -1.35], [0.66, -1.35]]) { k.cyl(g, 0.24, 0.27, 0.85, skin, x, 0.43, z, 7); k.box(g, 0.4, 0.1, 0.46, '#4e5a44', x, 0.05, z + 0.05) }
-    // head, beak, frill with spots
-    k.box(g, 0.92, 0.78, 0.95, skin, 0, 1.3, 1.45); k.box(g, 0.5, 0.4, 0.42, '#c9b27a', 0, 1.12, 2.1); k.cone(g, 0.12, 0.3, '#c9b27a', 0, 1.2, 2.4, 4, [Math.PI / 2, 0, 0])
-    const fr = k.cyl(g, 0.95, 0.95, 0.12, frill, 0, 1.78, 0.85, 8, [Math.PI / 2 - 0.4, 0, 0]); fr.scale.set(1, 1, 1.05)
-    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.cone(g, 0.07, 0.18, '#7a3a28', Math.cos(a) * 0.92, 1.78 + Math.sin(a) * 0.5 * 0.92 - 0.08, 0.85 - Math.sin(a) * 0.15, 4) }
-    for (const [x, y, z] of [[0.3, 1.9, 0.78], [-0.4, 1.7, 0.82], [0.0, 2.05, 0.72], [0.52, 1.6, 0.86], [-0.2, 1.5, 0.9]]) k.cyl(g, 0.07, 0.07, 0.02, '#f2d27a', x, y, z + 0.04, 6, [Math.PI / 2 - 0.4, 0, 0])
-    for (const s of [-1, 1]) k.cone(g, 0.1, 0.95, horn, s * 0.34, 1.95, 1.7, 5, [0.95, 0, s * 0.12])     // brow horns
-    k.cone(g, 0.11, 0.38, horn, 0, 1.55, 2.0, 5, [0.9, 0, 0])                                          // nose horn
+    const k = kit(T), g = new T.Group(), skin = '#7f9468', frill = '#c06a42', horn = '#efe6c8', dark = '#1b1b1b'
+    k.sph(g, 1, skin, 0, 1.45, -0.7, [0.95, 0.85, 1.7]); k.sph(g, 1, '#aebb8c', 0, 1.15, -0.55, [0.7, 0.55, 1.45])
+    k.cone(g, 0.42, 1.8, skin, 0, 1.3, -3.0, 6, [-Math.PI / 2 + 0.05, 0, 0])
+    for (const [x, z] of [[-0.68, 0.45], [0.68, 0.45], [-0.68, -1.7], [0.68, -1.7]]) { k.cyl(g, 0.27, 0.3, 1.05, skin, x, 0.53, z, 7); k.box(g, 0.46, 0.12, 0.54, '#4e5a44', x, 0.06, z + 0.06) }
+    // head, beak, frill
+    k.box(g, 0.98, 0.82, 1.1, skin, 0, 1.5, 1.35); k.box(g, 0.52, 0.42, 0.5, '#c9b27a', 0, 1.3, 2.05); k.cone(g, 0.13, 0.32, '#c9b27a', 0, 1.4, 2.4, 4, [Math.PI / 2, 0, 0])
+    const fr = k.cyl(g, 1.0, 1.0, 0.34, frill, 0, 2.05, 0.7, 8, [Math.PI / 2 - 0.3, 0, 0]); fr.scale.set(1, 1, 1.1)   // thick, steep: reads as a fan from the side
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI - 0.1; k.cone(g, 0.08, 0.2, '#7a3a28', Math.cos(a) * 0.98, 2.05 + Math.sin(a) * 0.62, 0.52 - Math.sin(a) * 0.18, 4) }
+    for (const [x, y, z] of [[0.3, 2.15, 0.9], [-0.4, 2.0, 0.95], [0.0, 2.4, 0.75], [0.52, 1.85, 1.0], [-0.2, 1.75, 1.05]]) k.cyl(g, 0.08, 0.08, 0.04, '#f2d27a', x, y, z, 6, [Math.PI / 2 - 0.3, 0, 0])
+    for (const s of [-1, 1]) k.cone(g, 0.11, 1.0, horn, s * 0.36, 2.15, 1.75, 5, [0.95, 0, s * 0.12])     // brow horns
+    k.cone(g, 0.12, 0.42, horn, 0, 1.7, 2.05, 5, [0.9, 0, 0])                                          // nose horn
     // the face: wide eyes, tiny pupils, brows slanted up towards the middle, small wobbly mouth, one sweat drop
     for (const s of [-1, 1]) {
-      k.sph(g, 0.15, '#fbfbf2', s * 0.47, 1.45, 1.78); k.sph(g, 0.05, dark, s * 0.5, 1.43, 1.92); k.box(g, 0.26, 0.05, 0.05, dark, s * 0.46, 1.69, 1.8, [0, 0, -s * 0.45])
+      k.sph(g, 0.16, '#fbfbf2', s * 0.5, 1.65, 1.8); k.sph(g, 0.055, dark, s * 0.53, 1.63, 1.95); k.box(g, 0.28, 0.05, 0.05, dark, s * 0.49, 1.9, 1.82, [0, 0, -s * 0.45])
     }
-    const mouth = k.box(g, 0.34, 0.07, 0.04, dark, 0, 1.0, 2.33, [0, 0, 0.12]); k.sph(g, 0.05, '#7fb8ff', 0.66, 1.78, 1.62, [0.7, 1.2, 0.7])
+    const mouth = k.box(g, 0.36, 0.07, 0.04, dark, 0, 1.18, 2.31, [0, 0, 0.12]); k.sph(g, 0.06, '#7fb8ff', 0.7, 2.0, 1.55, [0.7, 1.2, 0.7])
     g.userData.tick = (t) => { mouth.rotation.z = Math.sin(t * 9) * 0.18; g.rotation.z = Math.sin(t * 7) * 0.012 }   // a little trembling
     return g } },
   // raptors_pack: 3 velociraptors in single file, walking along the pack's +z. Aim them with props.<id>.path (the engine turns the pack to face its motion).

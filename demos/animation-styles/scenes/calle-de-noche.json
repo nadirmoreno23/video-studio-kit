@@ -1,0 +1,54 @@
+{
+  "_help": "PS2 demo (v2 engine): street set at night, fast montage (pace fast), physical actions (moveTo / lookAt / handPropTo), inserts on hands and objects, narrator that frames the protagonist / active prop, cine.audio (bgm + sfx).",
+  "set": "street",
+  "env": { "time": "night", "fog": 1 },
+  "protagonist": "barry",
+  "pace": "fast",
+  "cast": {
+    "barry": {
+      "pos": [-1.6, 0, 0.4], "face": "paco",
+      "outfit": { "colors": { "skin": "#f4efe9", "hair": "#e9c25a", "shirt": "#f6f6f6", "pants": "#2a5fc0", "shoes": "#e8e8e8" }, "logo": { "kind": "flag_uk", "size": 0.24 } },
+      "attach": ["sunglasses", "phone", "cadena_oro"]
+    },
+    "paco": { "pos": [1.7, 0, -0.2], "face": "barry", "outfit": { "colors": { "hair": "#8a8a8a" } }, "attach": ["datafono", "cap"] },
+    "colega": {
+      "pos": [3.8, 0, 1.0], "face": "barry",
+      "outfit": { "colors": { "skin": "#c99872", "hair": "#2a1810", "shirt": "#e8402a", "pants": "#2b2b33", "shoes": "#f2f2f2" } },
+      "attach": ["billete"]
+    }
+  },
+  "props": {
+    "cubo": { "prop": "sangria_bucket", "pos": [0.2, 0, 1.0] }
+  },
+  "dialogue": [
+    { "char": "narrator", "text": "Madrugada en una calle cualquiera. Barry lleva toda la noche buscando un sitio donde pagar." },
+    { "char": "barry", "text": "Oye, Paco, ¿me cobras esto con el móvil o qué?", "anim": "talk" },
+    { "char": "paco", "text": "Aquí solo se paga con datáfono, amigo. Y el datáfono está roto.", "anim": "angry" },
+    { "char": "colega", "text": "Tranquilos, que yo tengo un billete de veinte y arreglamos esto ya.", "react": { "barry": "shock" } },
+    { "char": "narrator", "text": "Y así, entre cubos de sangría y billetes arrugados, empezó la peor noche de Barry." }
+  ],
+  "actions": [
+    { "do": "lookAt", "char": "barry", "target": "colega", "line": 3, "offset": 0.1 },
+    { "do": "moveTo", "char": "colega", "to": "barry", "line": 3, "offset": 0.2, "face": "barry" },
+    { "do": "handPropTo", "from": "colega", "to": "paco", "prop": "billete", "line": 3, "offset": 2.8, "dur": 0.6 },
+    { "do": "lookAt", "char": "paco", "target": "colega", "line": 3, "offset": 2.6 }
+  ],
+  "shots": [
+    { "line": 0, "type": "wide" },
+    { "line": 1, "type": "closeUp" },
+    { "line": 1, "offset": 1.4, "type": "insert", "item": "phone" },
+    { "line": 2, "type": "overShoulder" },
+    { "line": 2, "offset": 1.5, "type": "insert", "item": "datafono" },
+    { "line": 4, "type": "slowZoom" }
+  ],
+  "audio": {
+    "bgm": { "name": "bgm_night", "gainDb": -22, "fadeOut": 2 },
+    "sfx": [
+      { "at": 0.4, "name": "whoosh" },
+      { "line": 2, "offset": 1.5, "name": "beep" },
+      { "line": 3, "offset": 2.8, "name": "cash" },
+      { "line": 4, "offset": 0.3, "name": "impact" }
+    ]
+  },
+  "fadeOut": 0.6
+}

@@ -1,0 +1,14 @@
+{
+  "format": "vertical",
+  "size": [
+    1080,
+    1920
+  ],
+  "beats": [
+    {
+      "style": "ps2",
+      "seconds": 23.24,
+      "cine": "scenes/calle-de-noche.json"
+    }
+  ]
+}

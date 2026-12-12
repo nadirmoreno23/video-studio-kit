@@ -22,3 +22,18 @@ demos/hyperframes-fire/package-lock.json
 # PS2 cinematics: Adobe session profile and the ingest inbox never go to git
 .mixamo-profile/
 demos/animation-styles/assets/models/ps2/inbox/
+
+# PS2 cinematics (v2): never ignore the tracked asset folders below; these are temporary / generated / secret
+# tracked on purpose: demos/animation-styles/assets/models/ps2/{characters,animations,props}/, ps2Characters.json, assets/audio/ps2/
+demos/animation-styles/voice.wav
+demos/animation-styles/voice.json
+demos/animation-styles/scenes/web-*.json
+demos/animation-styles/stories/web-*.json
+demos/animation-styles/scenes/_*.json
+demos/animation-styles/stories/_*.json
+demos/animation-styles/*.mp4
+demos/animation-styles/**/*.tmp.mp4
+.playwright-mcp/
+.env
+.env.*
+demos/animation-styles/node_modules

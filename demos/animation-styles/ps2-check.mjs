@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const scene = process.argv[2] || 'scenes/barry-en-el-chiringuito.json'
+const scene = process.argv[2] || 'scenes/barry-en-el-chiringuito.json', story = `stories/${path.basename(scene)}`
 const reg = JSON.parse(fs.readFileSync(path.join(HERE, 'assets/models/ps2/ps2Characters.json'), 'utf8'))
 const script = JSON.parse(fs.readFileSync(path.join(HERE, scene), 'utf8'))
 const propSrc = fs.readFileSync(path.join(HERE, 'lib/ps2/ps2Props.js'), 'utf8')
@@ -70,7 +70,42 @@ for (const [id, p] of Object.entries(script.props || {})) {
   const reg_ = reg.props?.[id], lib = p.prop || reg_?.builder || id
   console.log(`  ${LIB[lib] ? 'OK     ' : has(reg_?.modelPath || '-') ? 'OK     ' : bad('MISSING')} ${id} -> ${LIB[lib] ? `library "${lib}"` : reg_?.modelPath || 'unknown'}`)
 }
+// ---- sets, env, timeline actions and sound -----------------------------------------------------------------------------------------------
+console.log('\nSETS  (lib/ps2/ps2Stages.json = engine builders in ps2Set.js / ps2SetsExtra.js)')
+const meta = JSON.parse(fs.readFileSync(path.join(HERE, 'lib/ps2/ps2Stages.json'), 'utf8')), extraSrc = fs.readFileSync(path.join(HERE, 'lib/ps2/ps2SetsExtra.js'), 'utf8')
+const built = ['chiringuito', 'jurassic', ...((extraSrc.match(/export const EXTRA = \{([^}]*)\}/) || [, ''])[1].split(',').map((x) => x.trim()).filter(Boolean))]
+const atmos = [...extraSrc.matchAll(/^  (\w+):\s+\{ bg:/gm)].map((m) => m[1]), listed = Object.keys(meta.stages)
+for (const n of built) if (!listed.includes(n)) console.log(`  ${bad('!')} set "${n}" has a builder but no entry in ps2Stages.json`)
+for (const n of listed) if (!built.includes(n)) console.log(`  ${bad('!')} set "${n}" is in ps2Stages.json but has no builder`)
+for (const n of built.filter((x) => !['chiringuito', 'jurassic'].includes(x))) if (!atmos.includes(n)) console.log(`  ${bad('!')} set "${n}" has no ATMOS entry (sky / fog)`)
+console.log(`  ${listed.length} sets: ${listed.join(' ')}   env.time: ${meta.env.times.join(' ')}`)
+console.log(`  this scene: set "${script.set || 'chiringuito'}" ${listed.includes(script.set || 'chiringuito') ? 'OK' : bad('<- not a set')}${script.env ? `, env ${JSON.stringify(script.env)} ${!script.env.time || meta.env.times.includes(script.env.time) ? '' : bad('<- unknown time')}` : ''}`)
+{
+  const st = meta.stages[script.set || 'chiringuito']
+  for (const [id, a] of Object.entries(script.cast || {})) if (st && a.pos && (Math.abs(a.pos[0]) > st.xMax + 0.01 || a.pos[2] < st.z[0] - 0.01 || a.pos[2] > st.z[1] + 0.01)) console.log(`  ${bad('!')} ${id} stands outside the set's walkable area (x +-${st.xMax}, z ${st.z.join('..')})`)
+}
+console.log('\nTIMELINE  (pace, actions, shots)')
+console.log(`  pace: ${script.pace || 'fast (default: a cut every 1.0-1.5 s)'}`)
+const ACTIONS = ['moveTo', 'lookAt', 'handPropTo'], n = script.dialogue.length
+for (const a of script.actions || []) {
+  const ok = ACTIONS.includes(a.do) && (a.at != null || (Number.isInteger(a.line) && a.line < n)) && (a.do === 'handPropTo' ? script.cast[a.from] && LIB[a.prop] : script.cast[a.char])
+  console.log(`  ${ok ? 'OK     ' : bad('INVALID')} ${a.do} ${a.char || a.from || '?'}${a.prop ? ' ' + a.prop : ''}${a.to ? ' -> ' + JSON.stringify(a.to) : ''}${a.target ? ' -> ' + JSON.stringify(a.target) : ''} @ ${a.at != null ? a.at + ' s' : `line ${a.line}+${a.offset || 0}`}`)
+}
+if (!(script.actions || []).length) console.log('  (no actions: nobody moves, looks or hands anything over; add moveTo / lookAt / handPropTo)')
+const kinds = {}; for (const sh of script.shots || []) kinds[sh.type] = (kinds[sh.type] || 0) + 1
+console.log(`  shots: ${(script.shots || []).length} written (${Object.entries(kinds).map(([k, v]) => `${k} ${v}`).join(', ') || 'none: all automatic'}); the engine adds cuts so none lasts over 1.5 s`)
+console.log('\nAUDIO  (cine.audio: mixed by render.cjs with lib/ps2/ps2Audio.js)')
+{
+  const A = await import(new URL('./lib/ps2/ps2Audio.js', import.meta.url)), have = A.listAudio(), au = script.audio
+  if (!au) console.log('  (no cine.audio: the video has only the dialogue)')
+  else {
+    const bgm = typeof au.bgm === 'string' ? au.bgm : au.bgm?.name
+    if (bgm) console.log(`  bgm ${bgm} ${have.bgm.includes(bgm) ? 'OK' : bad('<- not in assets/audio/ps2 (have: ' + have.bgm.join(', ') + ')')} at ${au.bgm?.gainDb ?? A.DEFAULT_BGM_DB} dB`)
+    for (const e of au.sfx || []) console.log(`  sfx ${e.name} ${have.sfx.includes(e.name) ? 'OK     ' : bad('MISSING')} @ ${e.at != null ? e.at + ' s' : `line ${e.line}+${e.offset || 0}`}`)
+  }
+  console.log(`  sounds available: bgm ${have.bgm.join(' ')} | sfx ${have.sfx.join(' ')}   (missing built-ins are synthesised on first use; a missing custom one is skipped)`)
+}
 console.log(`\nProp library: ${Object.entries(LIB).map(([k, v]) => `${k}(${v})`).join(' ')}`)
 console.log('Add a new .glb/.fbx: drop it in assets/models/ps2/inbox/ and run  node ps2-ingest.mjs')
-console.log(`\n${problems ? `${problems} problem(s) above.` : 'Everything this scene needs is in place.'}\nThen:\n  node render.cjs stills 0.5,6,15,24,35 --story stories/barry-en-el-chiringuito.json   # look first, no audio, no credits\n  node voice-cine.mjs ${scene} --story stories/barry-en-el-chiringuito.json   # multi-voice audio + timing (spends ElevenLabs credits; --dry skips)\n  node render.cjs video --story stories/barry-en-el-chiringuito.json --audio voice.wav\n`)
+console.log(`\n${problems ? `${problems} problem(s) above.` : 'Everything this scene needs is in place.'}\nThen:\n  node render.cjs stills 0.5,6,15,24,35 --story ${story}   # look first, no audio, no credits\n  node voice-cine.mjs ${scene} --story ${story} --dry   # free timing; without --dry: multi-voice audio + timing (spends ElevenLabs credits; --dry skips)\n  node render.cjs video --story ${story} --audio voice.wav   # music + sfx from cine.audio are mixed in automatically\n`)
 process.exit(problems ? 1 : 0)

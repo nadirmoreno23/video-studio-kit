@@ -13,6 +13,7 @@
 //     attach: ["sunglasses", { prop: "beer_mug", bone: "rightHand", off: [0, 0, 0], rot: [0, 0, 0], scale: 1 }] }
 import { findBones, resolveBoneName, retargetClip } from './ps2Rig.js'
 import { LIB, makeProp, propNames } from './ps2Props.js'
+import { detailMaterials } from './ps2Textures.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -44,7 +45,7 @@ export function toPS2Material(THREE, m) {
   const mat = new THREE.MeshPhongMaterial({
     name: m.name, color: (m.color || new THREE.Color(0xffffff)).clone(), map: ps2Texture(THREE, m.map || null),
     emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0), emissiveMap: ps2Texture(THREE, m.emissiveMap || null),
-    shininess: 6, specular: new THREE.Color(0x0c0c0c), side: m.side, vertexColors: !!m.vertexColors,
+    shininess: 4, specular: new THREE.Color(0x0c0c0c), side: m.side, vertexColors: !!m.vertexColors,
     alphaTest: m.alphaTest || ((m.transparent || m.alphaMap) ? 0.5 : 0), transparent: false,
   })
   if (m.map) mat.map.colorSpace = m.map.colorSpace
@@ -367,6 +368,8 @@ export async function loadCharacter(THREE, id, registry, cast = {}) {
     })
     drop.forEach((o) => o.parent.remove(o))
     mats = applyPS2(THREE, model)
+    // painted detail on the character's own textures (cloth weave and folds, skin grain and deeper shadows): 256x256, nearest. Palette-atlas rigs (zones) keep their flat cells.
+    if (!def.zones) detailMaterials(THREE, mats, { bakedClothes: !def.materials?.shirt, skinNames: def.skinMaterials || [] })
     // zones -> per-actor atlas copy
     const atlas = mats.find((m) => m.map?.image)
     if (def.zones && atlas) {

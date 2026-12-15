@@ -13,6 +13,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { writeScript, buildProject, stopBuild } from './agent.mjs';
+import { listVoices, apiKey } from './tools/elevenlabs.mjs';
 const MANUAL = process.env.VS_MANUAL === '1'; // 1 = an interactive Claude session builds (vs.mjs wait)
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -65,6 +66,9 @@ async function handle(req, res) {
     for (const t of c.tools) t.styles = t.styles.map((s) => ({ ...s, example: s.example && fs.existsSync(path.join(ROOT, s.example)) ? s.example : null })).filter((s) => s.example || t.id === 'lemo');
     c.tools = c.tools.filter((t) => t.styles.length);
     return json(res, 200, c);
+  }
+  if (p === '/api/voices') { // ElevenLabs voices for the voice-over menu; empty without ELEVENLABS_API_KEY
+    return json(res, 200, { voices: await listVoices(), key: !!apiKey() });
   }
   if (p === '/api/projects') {
     const list = fs.readdirSync(PROJECTS).filter((d) => fs.existsSync(pfile(d))).map((d) => { const x = load(d); return { slug: x.slug, title: x.title, status: x.status, updatedAt: x.updatedAt }; });

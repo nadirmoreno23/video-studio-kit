@@ -2,7 +2,7 @@
 // Stitch a Video Studio project: clips (one per scene) → fitted to each scene's length and the format → narration per
 // scene placed at the scene's start (ElevenLabs when chosen, else Kokoro, local) → sound effect per scene from its
 // "sound" line (ElevenLabs only) → optional generated music under it → automatic captions burned in → final.mp4 at -14 LUFS.
-//   node tools/stitch.mjs <slug> [--music lofi|ambient|upbeat|epic|none] [--no-voice] [--no-captions]
+//   node tools/stitch.mjs <slug> [--music lofi|ambient|upbeat|epic|none] [--no-voice]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -53,7 +53,7 @@ const kokoroVoice = P.voice?.engine === 'elevenlabs' ? 'am_michael' : (P.voice?.
 const voiceName = useEL ? (P.voice?.voice || DEFAULT_VOICE) : kokoroVoice;
 // voice-over is opt-in: only when the user picked a voice in the studio (voice.on === true)
 const useVoice = !process.argv.includes('--no-voice') && P.voice?.on === true && voiceName !== 'none';
-const useCaptions = !process.argv.includes('--no-captions');
+const useCaptions = true; // captions are fixed on for every video
 // --reuse keeps the voice-over and sound files already in stitch/ (no new credits); their captions are then estimated
 const reuse = process.argv.includes('--reuse');
 const SFX_VOL = +arg('--sfx-volume', '0.12'); // sound effects sit well under the voice

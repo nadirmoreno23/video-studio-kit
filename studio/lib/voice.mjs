@@ -3,6 +3,9 @@
 //                          word timings: local, from the clip's silences (free). TVHEAD_STT=on → whisper-large-v3-turbo via OpenRouter (~$0.0002/min)
 //   FISH_AUDIO_API_KEY  → POST https://api.fish.audio/v1/tts { reference_id: <voice id> } — needs paid Fish *API* credit (the free plan's
 //                          credits are for the website only); on HTTP 402 it falls back to OpenRouter automatically
+//   ELEVENLABS_API_KEY  → POST https://api.elevenlabs.io/v1/text-to-speech/<voice_id>  (checked first)
+//                          voice: story voice if it is an ElevenLabs id, else TVHEAD_ELEVENLABS_VOICE, else Adam (pNInz6obpgDQGcFmaJgB)
+//                          model: TVHEAD_ELEVENLABS_MODEL, default eleven_multilingual_v2
 //   no key              → estimated durations, silent narration (stills and previews still work)
 // Cache: episodes/<ep>/voice/<sha1(model|voice|text)>.mp3 + .json  — editing one line regenerates only that line.
 import './net.mjs';                                                   // proxy-aware fetch: any script that voices lines works behind a proxy
@@ -37,6 +40,7 @@ export const kokoroVoice = v => (/^[a-z]{2}_[a-z]+$/.test(v || '') ? v : process
 export function provider() {
   const forced = process.env.VOICE_PROVIDER;
   if (forced) return forced;
+  if (process.env.ELEVENLABS_API_KEY) return 'elevenlabs';
   if (process.env.OPENROUTER_API_KEY) return 'openrouter';
   if (process.env.FISH_AUDIO_API_KEY) return 'fish';
   if (hasKokoro()) return 'kokoro';
@@ -58,6 +62,18 @@ async function withRetry(label, fn) {
 
 async function tts(text, voice, model) {
   const p = provider();
+  if (p === 'elevenlabs') {
+    const ELEVEN_DEFAULT_VOICE = 'pNInz6obpgDQGcFmaJgB';   // Adam - Dominant, Firm (premade)
+    const elVoice = /^[A-Za-z0-9]{20}$/.test(voice || '') ? voice : (process.env.TVHEAD_ELEVENLABS_VOICE || ELEVEN_DEFAULT_VOICE);
+    const elModel = process.env.TVHEAD_ELEVENLABS_MODEL || 'eleven_multilingual_v2';
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${elVoice}?output_format=mp3_44100_128`, {
+      method: 'POST', signal: AbortSignal.timeout(180000),
+      headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text, model_id: elModel, voice_settings: { stability: 0.5, similarity_boost: 0.75, use_speaker_boost: true } }),
+    });
+    if (!res.ok) throw new Error(`elevenlabs tts HTTP ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
   if (p === 'kokoro') {
     const tmp = path.join(KOKORO_DIR, `line-${process.pid}-${Math.random().toString(36).slice(2)}.mp3`);
     const r = spawnSync(KOKORO_PY, [path.join(KOKORO_DIR, 'speak.py'), tmp, kokoroVoice(voice), process.env.TVHEAD_KOKORO_SPEED || '1.05'], { input: text, windowsHide: true });

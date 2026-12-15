@@ -54,6 +54,9 @@ const voiceName = useEL ? (P.voice?.voice || DEFAULT_VOICE) : kokoroVoice;
 // voice-over is opt-in: only when the user picked a voice in the studio (voice.on === true)
 const useVoice = !process.argv.includes('--no-voice') && P.voice?.on === true && voiceName !== 'none';
 const useCaptions = !process.argv.includes('--no-captions');
+// --reuse keeps the voice-over and sound files already in stitch/ (no new credits); their captions are then estimated
+const reuse = process.argv.includes('--reuse');
+const SFX_VOL = +arg('--sfx-volume', '0.12'); // sound effects sit well under the voice
 const tts = path.join(BUILD, 'studio', 'tts');
 const py = path.join(tts, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const lines = [];   // { f, at, words } — words already on the video's timeline
@@ -64,7 +67,8 @@ if (useVoice) for (const s of P.scenes) {
   const f = path.join(work, `vo-${num(s)}.mp3`);
   let words = null;
   try {
-    if (useEL) words = (await speak(text, voiceName, f)).words;
+    if (reuse && fs.existsSync(f) && fs.statSync(f).size > 0) { /* reuse the existing file */ }
+    else if (useEL) words = (await speak(text, voiceName, f)).words;
     else {
       const r = spawnSync(py, [path.join(tts, 'speak.py'), f, voiceName, '1.0'], { input: text, encoding: 'utf8' });
       if (r.status !== 0 || !fs.existsSync(f)) { console.warn(`scene ${s.n}: voice failed ${r.stderr?.slice(-300)}`); continue; }
@@ -82,7 +86,8 @@ if (useEL && P.sfx !== false) for (const s of P.scenes) {
   const what = (s.sound || '').trim(), len = s.end - s.start;
   if (!what || !(len > 0)) continue;
   const f = path.join(work, `sfx-${num(s)}.mp3`);
-  try { await soundEffect(what, len, f); sounds.push({ f, at: s.start }); }
+  if (reuse && fs.existsSync(f)) { sounds.push({ f, at: s.start }); continue; }
+  try { await soundEffect(`${what}, sound effects only, no music, no melody`, len, f); sounds.push({ f, at: s.start }); }
   catch (e) { console.warn(`scene ${s.n}: sound effect failed ${e.message}`); }
 }
 
@@ -100,7 +105,7 @@ if (preset !== 'none') {
 const inputs = ['-i', video]; const filters = []; const mixIn = []; let k = 0;
 const delay = (at) => `adelay=${Math.round(at * 1000)}:all=1`;
 for (const l of lines) { k++; inputs.push('-i', l.f); filters.push(`[${k}:a]${delay(l.at)},aresample=48000[v${k}]`); mixIn.push(`[v${k}]`); }
-for (const x of sounds) { k++; inputs.push('-i', x.f); filters.push(`[${k}:a]${delay(x.at)},aresample=48000,volume=0.3[s${k}]`); mixIn.push(`[s${k}]`); }
+for (const x of sounds) { k++; inputs.push('-i', x.f); filters.push(`[${k}:a]${delay(x.at)},aresample=48000,volume=${SFX_VOL}[s${k}]`); mixIn.push(`[s${k}]`); }
 if (music && fs.existsSync(music)) { k++; inputs.push('-i', music); filters.push(`[${k}:a]volume=${lines.length ? 0.22 : 0.6},aresample=48000[m]`); mixIn.push('[m]'); }
 const captions = useCaptions && lines.length > 0;
 if (captions) {

@@ -19,7 +19,7 @@ The template comes with a finished 22-second example: Claude flies a homemade ro
 | `pixel.js` | Pixel art | Drawn at about 120 pixels wide and scaled up with no smoothing. Small palette, dithered sky, game HUD |
 | `ps2.js` | PS2 style | Few polygons, muddy little textures, fog, a low-res picture stretched up, mission HUD |
 | `comic.js` | Comic art | Thick ink lines, flat color, Ben-Day dots, action lines, caption boxes, a big BOOM |
-| `brick.js` | Lego style | Everything is plastic bricks with studs, under soft sun |
+| `brick.js` | Lego style | Glossy ABS bricks and expressive minifigures in a lit toy studio: studded baseplate, warm gradient wall, fog, key + fill + rim light |
 | `clay.js` | Claymation | Soft shapes with thumbprints, soft light, 12 poses a second |
 | `paper.js` | Paper cutout | Layers of cut card with small shadows, paper fiber, 8 poses a second |
 | `anime.js` | Retro anime | 80s cels: gradient sky, big sun disc, speed lines, an inverted frame on the hit, film grain |
@@ -53,7 +53,7 @@ Each style file has one `create` that builds the world once, and one `render(t, 
 
 **2D styles (pixel, comic, paper, anime, riso).** The subject is drawn through a little painter: `paint.fill(path, key)` and `paint.lines(segments, width, key)`, with each style deciding what those do. In comic they add ink lines. In paper they add a shadow. In riso they lay down ink density. `lib/common.js` has the example subjects, `drawClaude` and `drawRocket`. Write a `drawCat`, `drawPhone` or `drawFounder` the same way, using the same piece names in every style, and it picks up each look for free. A new piece name (`fur`, `apron`) has to be added to that style's palette, which is `PAL` in comic, paper and anime and `toneA` and `toneB` in riso, or it paints in the wrong color with no error. Pixel art plots its own sprite, so write that one by hand.
 
-**3D styles (ps2, brick, clay, poly, mini).** `lib/three-claude.js` builds the subject out of simple shapes, with a `kit` deciding how many polygons and what material. Build your subject the same way: `makeCat(kit)`. The lego style is the exception, since everything has to be built from bricks, so copy its `add` helper.
+**3D styles (ps2, brick, clay, poly, mini).** `lib/three-claude.js` builds the subject out of simple shapes, with a `kit` deciding how many polygons and what material. Build your subject the same way: `makeCat(kit)`. The lego style is the exception, since everything has to be built from bricks, so copy its `add` helper. Its minifigures take `emotion` and `emotion2` per beat (`confident`, `angry`, `tense`, `calm`), see `styles.md`.
 
 **Keep the subject the same in every style.** Same silhouette, same two or three colors. That's what makes a style change read as the same story instead of a new clip. One simple recognizable shape beats a detailed character.
 

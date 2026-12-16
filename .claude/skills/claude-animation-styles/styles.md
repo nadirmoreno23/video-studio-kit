@@ -28,11 +28,17 @@ A page from a comic book. Loud, flat and inked.
 
 ## 4. Lego style (`brick.js`)
 
-The whole world built from toy bricks, including the sky.
+A toy studio: glossy plastic bricks and minifigures on a studded baseplate, lit like a product shot.
 
-- **Rules:** every object is stacked bricks with visible seams and round studs on top. Rows are staggered like real walls. Plastic material with low roughness, an environment map, and one soft sun with shadows. The sky is a blue baseplate full of studs. Use instanced meshes, or it gets slow.
-- **New subject:** build it from `addH` bricks, with hard corners. Curves become steps. Cartoon plastic only, no real toy brand logos on studs or boxes.
-- **Breaks it:** smooth surfaces, missing studs, or perfectly aligned rows.
+- **Rules:** every object is stacked bricks with visible seams and round studs on top, never smooth cubes. Studs have a small bevel on the top edge. Material is `MeshPhysicalMaterial` ABS plastic: `roughness 0.18`, `metalness 0.05`, `clearcoat 0.85`, `clearcoatRoughness 0.15`. Use instanced meshes, or it gets slow.
+- **Set:** never a black background. A wide studded baseplate with faint scuffs sits on a dark table, in front of a warm-to-dusk gradient wall with soft bokeh. `FogExp2` fades the brick towers behind. The baseplate runs under the camera, so no bare table shows at the bottom of the frame.
+- **Light:** three lights. A warm key with shadows, a cool soft fill, and a cool rim from behind that cuts the minifigures out of the wall. Contact shadows come from the key's shadow map plus a soft blob under each foot.
+- **Minifigures:** faces and torsos are Canvas2D textures (`faceTex`, `torsoTex`): eyes with a white shine, brows that follow the emotion, a blink every few seconds. Set the emotion per beat in story.json with `"emotion"` (hero) and `"emotion2"` (second figure): `confident`, `angry`, `tense`, `calm` (Spanish `seguridad`, `rabia`, `tension`, `calma` also work). `"emotions": [{"at": 1.5, "emotion": "tense"}]` changes the hero's face and posture mid-beat. `"figures"` replaces the default pair.
+- **Frame:** the camera distance is computed from the figures' positions so the widest arm stays inside a 5% margin at the closest zoom and widest pan, in vertical and wide. Check the last second of each beat in stills, because that is where the zoom is tightest.
+- **Camera:** never still. Beats alternate push-in with pan, pull-out with opposite pan, and a slow orbit (`index % 3`), plus a little hand-held drift.
+- **Captions:** this style draws none. No big floating words over the set. Spoken words go in one clean lower subtitle, burned in afterwards, with the key word highlighted. Keep the bottom 15% of the frame free of anything important.
+- **New subject:** build it from the `add` helper (bricks and studs) or from minifigure parts. Curves become steps. Cartoon plastic only, no real toy brand logos on studs or boxes.
+- **Breaks it:** smooth surfaces, missing studs, a black or flat background, faces without expression, a figure touching the frame edge.
 
 ## 5. Claymation (`clay.js`)
 

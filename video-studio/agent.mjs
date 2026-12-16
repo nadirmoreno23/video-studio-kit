@@ -10,7 +10,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const BUILD = path.resolve(ROOT, '..');
 const PROJECTS = path.join(ROOT, 'projects');
 const SCRIPT_MODEL = process.env.VS_SCRIPT_MODEL || 'sonnet';
-const BUILD_MODEL = process.env.VS_BUILD_MODEL || 'opus';
+const DEFAULT_BUILD_MODEL = 'opus';
 const now = () => new Date().toISOString();
 const pfile = (slug) => path.join(PROJECTS, slug, 'project.json');
 export const load = (slug) => JSON.parse(fs.readFileSync(pfile(slug), 'utf8'));
@@ -100,6 +100,8 @@ export async function writeScript(prompt, format = '9:16', style = null) {
 
 export function buildProject(slug) {
   if (running.has(slug)) return;
+  // cartoon-3d-short builds with Sonnet (not Opus); VS_BUILD_MODEL overrides
+  const BUILD_MODEL = process.env.VS_BUILD_MODEL || (String(JSON.parse(fs.readFileSync(pfile(slug), 'utf8')).style).startsWith('cartoon3d') ? 'sonnet' : DEFAULT_BUILD_MODEL);
   update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { delete s.clip; s.status = 'pending'; }); p.log.push({ at: now(), text: `Claude Code (${BUILD_MODEL}) started building the video` }); });
   const skill = path.join(BUILD, '.claude', 'skills', 'video-studio', 'SKILL.md');
   const input = `Build the Video Studio project "${slug}". The user already validated its script: the scenes in ${pfile(slug)} are the contract (tool, timing, visual, narration, on-screen text, sound, notes).

@@ -52,3 +52,8 @@ When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambi
 - The user's scene table is the contract: build what it says; if something can't be done with the chosen tool, say so in a note and use the closest tool rather than silently changing the story.
 - Never copy a real film's characters, logos or footage; styles are looks, stories are the user's.
 - Report honestly: what rendered, what was approximated, what failed.
+
+
+## Audio rules (do not break)
+- The studio's `voice` and `music` choices win over any text in the idea: `music: "none"` means no music bed, even if the prompt asks for one; the picked ElevenLabs voice must be audible.
+- If you speed up or re-encode voice clips, run `ffmpeg -i vo.mp3 -af volumedetect -f null -` on each and on the final: a `mean_volume` near -91 dB means silence (this happened once); fix it before `vs.mjs done`.

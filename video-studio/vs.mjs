@@ -10,7 +10,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { writeScript, buildProject, stopBuild } from './agent.mjs';
 import { listVoices, apiKey } from './tools/elevenlabs.mjs';
@@ -25,8 +25,8 @@ const slugOk = (s) => /^[a-z0-9][a-z0-9-]{0,60}$/.test(s || '');
 const pfile = (slug) => path.join(PROJECTS, slug, 'project.json');
 const load = (slug) => JSON.parse(fs.readFileSync(pfile(slug), 'utf8'));
 const save = (p) => { fs.mkdirSync(path.join(PROJECTS, p.slug), { recursive: true }); const f = pfile(p.slug), t = f + '.tmp'; p.updatedAt = now(); fs.writeFileSync(t, JSON.stringify(p, null, 2)); fs.renameSync(t, f); return p; };
-// finished videos are also copied to <build>/outputs/<title>.mp4 so they are easy to find
-const OUTPUTS = path.resolve(ROOT, '..', 'outputs');
+// finished videos are also copied to the Desktop folder video-studio-outputs/<title>.mp4 (VS_OUTPUTS overrides) so they are easy to find
+const OUTPUTS = process.env.VS_OUTPUTS || 'C:\\Users\\nadir\\OneDrive\\Immagini\\Desktop\\video-studio-outputs'; // the user's Desktop folder
 function publishFinal(p) {
   const src = path.join(PROJECTS, p.slug, p.final || 'final.mp4'); if (!fs.existsSync(src)) return null;
   fs.mkdirSync(OUTPUTS, { recursive: true });
@@ -147,7 +147,15 @@ if (cmd === 'serve') {
   if (text) p.log.push({ at: now(), text });
   save(p); console.log('ok');
 } else if (cmd === 'done') {
-  const slug = process.argv[3], p = load(slug); p.final = process.argv[4]; p.status = 'done'; p.savedPath = publishFinal(p); p.log.push({ at: now(), text: 'Finished: ' + (p.savedPath || p.final) }); save(p); console.log('ok');
+  const slug = process.argv[3], p = load(slug);
+  // guard: a chosen voice-over must be audible in the final (a silent voice track once shipped)
+  const fin = path.join(PROJECTS, slug, process.argv[4] || 'final.mp4');
+  if (p.voice?.on && fs.existsSync(fin)) {
+    const r = spawnSync('ffmpeg', ['-hide_banner', '-i', fin, '-af', 'silencedetect=n=-45dB:d=8', '-f', 'null', '-'], { encoding: 'utf8' });
+    const quiet = (r.stderr.match(/silence_duration: ([\d.]+)/g) || []).length;
+    if (quiet) { console.error('REFUSED: final has ' + quiet + ' stretch(es) of 8+ s of silence although a voice-over is on. Fix the voice track (check volumedetect on the vo clips) and run done again.'); process.exit(1); }
+  }
+  p.final = process.argv[4]; p.status = 'done'; p.savedPath = publishFinal(p); p.log.push({ at: now(), text: 'Finished: ' + (p.savedPath || p.final) }); save(p); console.log('ok');
 } else if (cmd === 'reply') {
   const slug = process.argv[3], p = load(slug); p.notes.push({ from: 'claude', text: process.argv[4] || '', at: now(), read: true }); save(p); console.log('ok');
 } else if (cmd === 'show') {

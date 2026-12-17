@@ -16,15 +16,38 @@ The style reference is a channel studied privately (`references/`: STYLE_BIBLE.m
 - Never say the channel's name in a voice-over or description.
 
 User rules that apply:
-- No captions or labels in the video.
+- Titles, badges and captions only as the Ink and Explore Brand Spec below allows them.
 - English only.
 - Voice: one steady tone.
 - Jokes are researched real facts.
-- Standard mix: music +3 dB, SFX -6 dB, voice unchanged.
+- Mix: see the Brand Spec (music bed at -18 dB under voice and SFX).
 - Final export 2K vertical: 1440x2560, `--scale 1.3333`.
 - Sonnet verifies every check.
 - Save after every step.
 - "Just do it" once the script is approved.
+
+## Ink and Explore Brand Spec
+Every short made with this skill is an episode of the channel "Ink and Explore". These rules win over anything older in this file. The Video Studio (`video-studio/agent.mjs`) injects this whole section into the script and build prompts whenever the style is `cartoon3d`. Keep the heading text unchanged: the studio finds the section by it.
+
+**1. Protagonist: The Explorer (default in every script).**
+- Use The Explorer unless the prompt explicitly asks for a different historical figure as the main character. Even then, The Explorer can still appear as a witness or guide.
+- Bean head with a thick black outline, expressive eyes and stick limbs (same build as `toon.ts`).
+- Sand explorer hat `#9C7A54` with a dark brown band `#4A3525` and a small yellow pencil tucked in at the side.
+- Ink-purple vest or hoodie `#5B2D8E` and a golden-yellow neckerchief `#F4C430`.
+- In a period costume or uniform, keep the same face, plus the explorer hat or the purple/gold accent, so viewers still recognise him.
+
+**2. Brand palette and safe zones.**
+- Top titles: white plus yellow `#FFD52E`, with a thick black outline.
+- Badges, dates and counters: a notebook label or stamp in ink purple `#5B2D8E`.
+- Keep at least a 10 % side margin (108 px at 1080 wide) for every speech bubble, badge and sign. Nothing is ever cut by the frame edge or placed over the top title.
+
+**3. Script, audio and ending (locked).**
+- The voice-over never reads stage directions ("Our guy stands…", "Cut to…", "We see…"). Narration is only what the narrator says out loud.
+- Voice lines play strictly one after another, measured with `ffprobe`: a 0.15 s pause between clips and zero overlap of voice or captions. Add a 0.8 s tail after the last line so the last sentence is never cut; the picture holds its last frame if needed.
+- A continuous music bed at -18 dB plays from 0:00 to the very last frame, mixed with the SFX.
+- House ending: The Explorer survives the chaos of the episode and delivers a dry, ironic one-liner in the last 4–5 seconds.
+
+**4. Where it is enforced.** The script and build prompts use this section (`agent.mjs`). `video-studio/tools/stitch.mjs` applies the timing, tail, music level and caption margins in code for every `cartoon3d` project. The summary is in the repo's `CLAUDE.md`.
 
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.

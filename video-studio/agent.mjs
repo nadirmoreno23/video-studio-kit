@@ -68,6 +68,15 @@ function claude(args, input, { cwd, onEvent }) {
   });
 }
 
+// The "Ink and Explore Brand Spec" section of the cartoon-3d-short skill (single source of truth), injected for cartoon3d.
+export function brandSpec() {
+  const md = fs.readFileSync(path.join(BUILD, '.claude', 'skills', 'cartoon-3d-short', 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const m = md.match(/^## Ink and Explore Brand Spec\n[\s\S]*?(?=^## |(?![\s\S]))/m);
+  if (!m) throw new Error('cartoon-3d-short SKILL.md lost its "## Ink and Explore Brand Spec" section');
+  return m[0].trim();
+}
+const isBrand = (style) => String(style || '').startsWith('cartoon3d');
+
 const leanFlags = () => ['--no-session-persistence', '--strict-mcp-config', '--mcp-config', emptyMcp(), '--setting-sources', '', '--disable-slash-commands'];
 
 export async function writeScript(prompt, format = '9:16', style = null) {
@@ -86,7 +95,7 @@ export async function writeScript(prompt, format = '9:16', style = null) {
 - visual: exactly what we see (subject, action, framing), concrete enough to animate.
 - narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
-- tool: always "${style}".`;
+- tool: always "${style}".${isBrand(style) ? `\n\nThis style is the channel "Ink and Explore". Follow this brand spec exactly (protagonist, titles/badges, narration rules, ending):\n${brandSpec()}` : ''}`;
   const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(SCENE_SCHEMA), ...leanFlags()];
   (async () => {
     try {
@@ -101,11 +110,11 @@ export async function writeScript(prompt, format = '9:16', style = null) {
 export function buildProject(slug) {
   if (running.has(slug)) return;
   // cartoon-3d-short builds with Sonnet (not Opus); VS_BUILD_MODEL overrides
-  const BUILD_MODEL = process.env.VS_BUILD_MODEL || (String(JSON.parse(fs.readFileSync(pfile(slug), 'utf8')).style).startsWith('cartoon3d') ? 'sonnet' : DEFAULT_BUILD_MODEL);
+  const BUILD_MODEL = process.env.VS_BUILD_MODEL || (isBrand(load(slug).style) ? 'sonnet' : DEFAULT_BUILD_MODEL);
   update(slug, (p) => { p.status = 'building'; p.final = null; p.savedPath = null; p.scenes.forEach((s) => { delete s.clip; s.status = 'pending'; }); p.log.push({ at: now(), text: `Claude Code (${BUILD_MODEL}) started building the video` }); });
   const skill = path.join(BUILD, '.claude', 'skills', 'video-studio', 'SKILL.md');
   const input = `Build the Video Studio project "${slug}". The user already validated its script: the scenes in ${pfile(slug)} are the contract (tool, timing, visual, narration, on-screen text, sound, notes).
-Read ${skill} first (sections 4 "Build", "Tool notes" and "Rules") and ${path.join(ROOT, 'catalog.json')}, then build every scene, register each clip with node "${path.join(ROOT, 'vs.mjs')}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4, stitch with node "${path.join(ROOT, 'tools', 'stitch.mjs')}" ${slug}, check the result, and finish with node "${path.join(ROOT, 'vs.mjs')}" done ${slug} final.mp4. Report short progress lines with vs.mjs progress as you go. Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.`;
+Read ${skill} first (sections 4 "Build", "Tool notes" and "Rules") and ${path.join(ROOT, 'catalog.json')}, then build every scene, register each clip with node "${path.join(ROOT, 'vs.mjs')}" progress ${slug} "…" --scene N --clip clips/scene-NN.mp4, stitch with node "${path.join(ROOT, 'tools', 'stitch.mjs')}" ${slug}, check the result, and finish with node "${path.join(ROOT, 'vs.mjs')}" done ${slug} final.mp4. Report short progress lines with vs.mjs progress as you go. Work only inside ${path.join(PROJECTS, slug)} (copy templates from ${path.join(BUILD, 'demos')} there). Do not ask questions: decide and build.${isBrand(load(slug).style) ? `\n\nThis project is an "Ink and Explore" episode: also read ${path.join(BUILD, '.claude', 'skills', 'cartoon-3d-short', 'SKILL.md')} and follow its brand spec in every scene:\n${brandSpec()}` : ''}`;
   const args = ['-p', '--model', BUILD_MODEL, '--output-format', 'stream-json', '--verbose', '--tools', 'Bash,Read,Write,Edit,Glob,Grep', '--allowedTools', 'Bash,Read,Write,Edit,Glob,Grep', '--add-dir', BUILD, ...leanFlags()];
   let lastLog = 0;
   claude(args, input, {

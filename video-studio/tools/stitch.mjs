@@ -43,7 +43,10 @@ for (const s of P.scenes) {
 }
 const list = path.join(work, 'list.txt'); fs.writeFileSync(list, parts.map((p) => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
 const video = path.join(work, 'video.mp4'); ff(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', video]);
-const total = dur(video);
+let total = dur(video);
+// Ink and Explore brand (cartoon3d, see the cartoon-3d-short skill's Brand Spec): sequential voice, 0.8 s tail, music bed at -18 dB, 10 % caption margins
+const BRAND = String(P.style || '').startsWith('cartoon3d');
+let prevEnd = -Infinity; // end of the previous voice line on the timeline
 
 // 2. voice-over: one line per scene, placed at the scene's start. ElevenLabs gives exact word timings; Kokoro does not,
 // so its captions are estimated from the audio's real length.
@@ -76,9 +79,17 @@ if (useVoice) for (const s of P.scenes) {
   } catch (e) { console.warn(`scene ${s.n}: voice failed ${e.message}`); continue; }
   const d = dur(f), room = s.end - s.start;
   if (d > room + 0.05) console.warn(`scene ${s.n}: narration is ${d.toFixed(1)} s for a ${room.toFixed(1)} s scene (it will run over)`);
-  const at = s.start + 0.15;
+  const at = BRAND ? Math.max(s.start, prevEnd) + 0.15 : s.start + 0.15; // brand: 0.15 s gap, never overlapping
+  prevEnd = at + d;
   const timed = words?.length ? words : estimateWords(text, d);
   lines.push({ f, at, words: timed.map((x) => ({ w: x.w, s: x.s + at, e: x.e + at })) });
+}
+
+// brand: 0.8 s after the last word, holding the last frame if the picture is shorter
+if (BRAND && lines.length && prevEnd + 0.8 > total) {
+  const longer = path.join(work, 'video-tail.mp4');
+  ff(['-i', video, '-vf', `tpad=stop_mode=clone:stop_duration=${(prevEnd + 0.8 - total + 0.05).toFixed(3)}`, '-an', '-c:v', 'libx264', '-crf', '18', '-preset', 'fast', '-pix_fmt', 'yuv420p', longer]);
+  fs.renameSync(longer, video); total = dur(video);
 }
 
 // 2b. sound effects (ElevenLabs): each scene's "sound" line, as long as the scene, under the narration
@@ -106,10 +117,10 @@ const inputs = ['-i', video]; const filters = []; const mixIn = []; let k = 0;
 const delay = (at) => `adelay=${Math.round(at * 1000)}:all=1`;
 for (const l of lines) { k++; inputs.push('-i', l.f); filters.push(`[${k}:a]${delay(l.at)},aresample=48000[v${k}]`); mixIn.push(`[v${k}]`); }
 for (const x of sounds) { k++; inputs.push('-i', x.f); filters.push(`[${k}:a]${delay(x.at)},aresample=48000,volume=${SFX_VOL}[s${k}]`); mixIn.push(`[s${k}]`); }
-if (music && fs.existsSync(music)) { k++; inputs.push('-i', music); filters.push(`[${k}:a]volume=${lines.length ? 0.22 : 0.6},aresample=48000[m]`); mixIn.push('[m]'); }
+if (music && fs.existsSync(music)) { k++; inputs.push('-i', music); filters.push(`[${k}:a]volume=${BRAND ? '-18dB' : lines.length ? 0.22 : 0.6},aresample=48000[m]`); mixIn.push('[m]'); }
 const captions = useCaptions && lines.length > 0;
 if (captions) {
-  fs.writeFileSync(path.join(work, 'captions.ass'), buildAss(lines.flatMap((l) => l.words), W, H));
+  fs.writeFileSync(path.join(work, 'captions.ass'), buildAss(lines.flatMap((l) => l.words), W, H, BRAND ? Math.round(W * 0.1) : 60));
   filters.push('[0:v]ass=captions.ass[vout]');
 }
 if (mixIn.length) filters.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5:LRA=11[a]`);

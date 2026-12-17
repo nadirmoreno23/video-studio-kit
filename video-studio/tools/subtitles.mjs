@@ -23,13 +23,13 @@ const ts = (s) => {
 
 // words: [{ w, s, e }] already on the video's timeline. W/H: frame size. Groups of up to two words, split at
 // pauses (> 0.5 s) and at sentence ends.
-export function buildAss(words, W, H) {
+export function buildAss(words, W, H, marginX = 60) {
   const size = Math.round(H * 0.044), outline = Math.max(3, Math.round(H * 0.0037)), mv = Math.round(H * 0.08);
   const head = [
     '[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Default,Arial,${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${outline},2,2,60,60,${mv},1`,
+    `Style: Default,Arial,${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${outline},2,2,${marginX},${marginX},${mv},1`,
     '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ];
   const groups = [];

@@ -18,6 +18,7 @@ export type Outfit = {
   jacket: string; pants: string; boots: string; hat?: string | null; belt?: string | null; buttons?: string; rifle?: boolean;
   sash?: string; sword?: boolean; moustache?: string; skin?: string; head?: number; cap?: string; hair?: string; dress?: string;
   /** neckerchief colour (Ink and Explore: gold on The Explorer) */ scarf?: string;
+  /** stick limbs in this colour and 1.25x thicker (The Explorer: pure black, so they read against dark wood) */ limbs?: string;
   build?: Build;
 };
 type P2 = [number, number];
@@ -56,7 +57,7 @@ export const OFFICER: Outfit = { ...RIFLEMAN, hat: "shako_tall", buttons: "#e8c4
 export const KID: Outfit = { jacket: "#f08a2c", pants: "#3b5b9a", boots: "#f4f1ea", hat: "cap", cap: "#e2453c", build: "kid" };
 export const PARENT: Outfit = { jacket: "#7b5ac9", pants: "#3b3f52", boots: "#5a3b2a", hat: "hair", hair: "#5a3b2a" };
 /** Ink and Explore host (brand spec in .claude/skills/cartoon-3d-short/SKILL.md): sand explorer hat with a dark band and a yellow pencil, ink-purple vest, gold neckerchief */
-export const EXPLORER: Outfit = { jacket: "#5B2D8E", pants: "#3a3346", boots: "#4A3525", hat: "explorer", scarf: "#F4C430" };
+export const EXPLORER: Outfit = { jacket: "#5B2D8E", pants: "#3a3346", boots: "#4A3525", hat: "explorer", scarf: "#F4C430", limbs: "#000000" };
 export const SKINS = [SKIN, "#f5c9a0", "#ecd0b6", "#c99067"];
 
 export const soldier = (v = 0, extra: Partial<Outfit> = {}): Outfit => {
@@ -473,8 +474,8 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
   const torsoBot = mode === "sit" ? sole - 0.2 * HH : sole - Bd.legs * HH + bob;
   const chin = torsoBot - Bd.torso * HH, hc = chin - H.b, crown = hc - H.b, hipY = torsoBot - 0.12 * HH;
   const thick = thickAngle(light), ow = 5 * u;
-  const legCol = mix(o.pants, INK, 0.55), armCol = mix(o.jacket, INK, 0.5), footCol = o.boots;
-  const legW = 5.8 * u, footW = 7.5 * u;
+  const legCol = o.limbs ?? mix(o.pants, INK, 0.55), armCol = o.limbs ?? mix(o.jacket, INK, 0.5), footCol = o.boots, limbK = o.limbs ? 1.25 : 1;
+  const legW = 5.8 * u * limbK, footW = 7.5 * u;
   // ---- legs + feet (not rotated) ----
   p.rot = null;
   if (mode === "sit") {
@@ -548,7 +549,7 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
       arms.push({ pts: [S, E, Hd], front: true });
     } else arms.push({ pts: hang(1, sw), front: false });
   }
-  const drawArm = (a: Arm) => { p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u, armCol); p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u); };
+  const drawArm = (a: Arm) => { p.stroke(curve(a.pts[0], a.pts[1], a.pts[2]), 5.2 * u * limbK, armCol); p.dot(a.pts[2][0], a.pts[2][1], 5.5 * u); };
   // behind the body: rifle, sword, arms
   if (rifle) {
     p.band([R0, R1], "#7a4b2a", 5 * u, 1.5 * u, "round");

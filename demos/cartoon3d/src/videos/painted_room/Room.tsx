@@ -45,7 +45,7 @@ const Inner: React.FC = () => {
   const fwd = tp.clone().sub(cam.position).normalize(); cam.up.set(0, 1, 0).applyAxisAngle(fwd, THREE.MathUtils.degToRad(s.roll));
   cam.lookAt(tp); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   W.L.fit(cam, 12, 3.2);
-  W.explorer.update(F, { at: EXPLORER_AT, cam, expr: "smile", site: { keyDir: W.L.sunDir, key: LOOK.key, ambient: LOOK.ambient, lamps: W.room.lamps, shadow: LOOK.shadow, shadowK: 0.55 } });
+  W.explorer.update(F, { at: EXPLORER_AT, cam, expr: "smile", site: { keyDir: W.L.sunDir, key: LOOK.key, ambient: LOOK.ambient, lamps: W.room.lamps, shadow: LOOK.shadow, shadowK: 0.4 } });
   return null;
 };
 

@@ -32,7 +32,11 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
-    "lint": "eslint src && tsc"
+    "lint": "eslint src && tsc",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "fetch-assets": "node scripts/fetch_assets.mjs",
+    "check:cartoon3d": "node scripts/check.mjs src/videos/painted_room/checks.ts",
+    "still:room": "remotion still src/index.tsx PaintedRoom out/painted_room.png --frame=75 --scale=0.5 --gl=angle --timeout=120000"
   },
   "allowScripts": {
     "esbuild": false

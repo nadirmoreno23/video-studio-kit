@@ -27,3 +27,21 @@ Every video made in the `cartoon3d` style (skill `cartoon-3d-short`) is an episo
    - Lines run in sequence: 0.15 s gaps, no overlaps, a 0.8 s tail.
    - The music bed plays at -18 dB from 0:00 to the last frame, together with the SFX.
 4. **Ending.** The Explorer survives the chaos and delivers a dry, ironic punchline in the last 4–5 s.
+5. **Painted worlds.** The measurable set rules are in rule 5 of the brand spec.
+
+## Painted-world engine (`demos/cartoon3d`)
+This engine was ported from `cartoon-shorts-kit` (MIT). It renders the painted 3D sets of every `cartoon3d` episode. The characters stay flat 2D cards.
+
+- **`src/painted/`** holds the shared helpers.
+  - **Ported from the kit:** `light.ts` (`mountLight`, `setSky`, `paintedSky`, `contactShadow`, `worldMat`; it uses `HDRLoader` because three is at 0.187), `ink.ts` (`inkOutline`), `materials.ts` (`roundedBox`, `pbrSet`), `builder.ts` (`Builder`) and `painted_wood.ts` (`paintedWood`, `paintedMetal`, `flatPaint`, `paintedStone`).
+  - **New in this repo:** `interior.ts` (`plankFloor`, `tileFloor`, `plaster`, `lamp`, `worldSign`), `depth.ts` (the 3 depth bands), `motion.ts` (blink and breathing) and `card.ts` (`CardCharacter`).
+  - **What `CardCharacter` does:** it draws a toon.ts card, such as `EXPLORER`, inside the set. It adds a contact shadow away from the key light and tints the card with the site light. The card breathes and blinks without a stop.
+- **The Explorer in code:** the `EXPLORER` outfit lives in `src/videos/bridge_world/toon.ts`. It uses the `explorer` hat (sand, dark band, yellow pencil) and the `scarf` field for the gold neckerchief.
+- **Reference scene:** `src/videos/painted_room/` (composition `PaintedRoom`, 1080x1920). Its files are `layout.ts` (numbers), `set.ts`, `Room.tsx` and `checks.ts`. Copy it to start a new episode.
+- **CC0 assets:** run `npm run fetch-assets` once. It downloads `rough_linen` (1k) and the HDRI skies `kloppenheim_06_puresky`, `rogland_moonlit_night` and `spruit_sunrise` (2k) from Poly Haven into `public/tex/` and `public/sky/`. Both folders are git-ignored.
+- **Commands** (run them in `demos/cartoon3d`):
+  - `npm run typecheck`
+  - `npm run check:cartoon3d`: camera, contacts, depth and micro-life, with PASS/FAIL and numbers. It runs without rendering, and it must pass before any final render.
+  - `npm run still:room`: one 540x960 test still.
+- **Gotchas:**
+  - A window patch lands where `SUN_DIR` (in `layout.ts`) sends it, often out of sight: aim it at the character and check it with an A/B still that has the key light off (`strength: 0`). Flat things on the floor (rugs, papers) go in a `Builder().done(false)` group: they need no shadow.

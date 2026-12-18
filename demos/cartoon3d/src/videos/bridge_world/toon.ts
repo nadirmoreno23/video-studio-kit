@@ -17,6 +17,7 @@ export type Build = "adult" | "stout" | "kid";
 export type Outfit = {
   jacket: string; pants: string; boots: string; hat?: string | null; belt?: string | null; buttons?: string; rifle?: boolean;
   sash?: string; sword?: boolean; moustache?: string; skin?: string; head?: number; cap?: string; hair?: string; dress?: string;
+  /** neckerchief colour (Ink and Explore: gold on The Explorer) */ scarf?: string;
   build?: Build;
 };
 type P2 = [number, number];
@@ -54,6 +55,8 @@ export const RIFLEMAN: Outfit = { jacket: "#357650", pants: "#3d4440", boots: IN
 export const OFFICER: Outfit = { ...RIFLEMAN, hat: "shako_tall", buttons: "#e8c45a", sash: "#c0353a", sword: true, moustache: "#4a3020", rifle: false, belt: null, build: "stout" };
 export const KID: Outfit = { jacket: "#f08a2c", pants: "#3b5b9a", boots: "#f4f1ea", hat: "cap", cap: "#e2453c", build: "kid" };
 export const PARENT: Outfit = { jacket: "#7b5ac9", pants: "#3b3f52", boots: "#5a3b2a", hat: "hair", hair: "#5a3b2a" };
+/** Ink and Explore host (brand spec in .claude/skills/cartoon-3d-short/SKILL.md): sand explorer hat with a dark band and a yellow pencil, ink-purple vest, gold neckerchief */
+export const EXPLORER: Outfit = { jacket: "#5B2D8E", pants: "#3a3346", boots: "#4A3525", hat: "explorer", scarf: "#F4C430" };
 export const SKINS = [SKIN, "#f5c9a0", "#ecd0b6", "#c99067"];
 
 export const soldier = (v = 0, extra: Partial<Outfit> = {}): Outfit => {
@@ -412,6 +415,21 @@ const hatOn = (p: Pen, o: Outfit, hp: P2[], H: Blob, cx: number, hc: number, lig
     p.poly(body, null, ow);
     const [bx, by] = R([[cx, yb + 1 * u]])[0];
     p.ell(bx, by, 0.45 * W, 0.05 * HH, "#1d1b22", ow, 0, 360, (a * 180) / Math.PI);
+  } else if (o.hat === "explorer") {
+    // wide sand brim, round crown, dark band, a yellow pencil tucked into the band on the far side from the light
+    const SAND = "#9C7A54", BAND = "#4A3525", yb = crown + 0.26 * HH, ht = 0.36 * HH, wb = 0.36 * W, deg = (a * 180) / Math.PI;
+    const [bx, by] = R([[cx, yb + 1 * u]])[0];
+    p.ell(bx, by, 0.62 * W, 0.075 * HH, mul(SAND, SH_FELT), ow, 0, 360, deg); // brim
+    const dome: P2[] = [...sag(yb, wb).reverse()];
+    for (let i = 0; i <= 12; i++) { const t = Math.PI * (i / 12); dome.push([cx + wb * 0.92 * Math.cos(t + Math.PI), yb - ht * Math.sin(t) - 0.02 * HH]); }
+    const body = R(dome);
+    p.shadedFill(body, SAND, mul(SAND, SH_FELT), light, wb, 0.4);
+    p.clip(body, () => p.band(R([[cx - wb - 4 * u, yb - 0.07 * HH], [cx + wb + 4 * u, yb - 0.07 * HH]]), BAND, 0.1 * HH, 0.8 * u));
+    p.poly(body, null, ow);
+    const s = side ? 1 : -(Math.sign(Math.cos(light)) || 1);
+    p.band(R([[cx + s * 0.72 * wb, yb - 0.02 * HH], [cx + s * 1.05 * wb, yb - 0.3 * HH]]), "#F4C430", 4.5 * u, 1.4 * u);
+    const [qx, qy] = R([[cx + s * 1.08 * wb, yb - 0.33 * HH]])[0];
+    p.ell(qx, qy, 2.6 * u, 2.6 * u, "#f3b3a6", 1.2 * u); // eraser end
   } else if (o.hat === "bonnet") {
     const [bx, by] = R([[cx + (side ? 6 * u : 0), crown + 0.16 * HH]])[0];
     p.arc(bx, by, 0.5 * W, 0.2 * HH, 200, 340, 7 * u, BONNET_BRIM);
@@ -568,6 +586,10 @@ export const bodyFront = (p: Pen, o: Outfit, opts: FrontOpts) => {
     });
     if (o.sash) { const s = facing || 1; p.poly([[tcx + s * 0.55 * T.a, torsoBot - 0.3 * HH], [tcx + s * 0.75 * T.a, torsoBot + 0.05 * HH], [tcx + s * 0.45 * T.a, torsoBot + 0.02 * HH]], o.sash, 1.6 * u); }
     p.inkRing(tp, ow, thick);
+    if (o.scarf) { // neckerchief: a knotted triangle under the chin
+      p.poly([[tcx - 0.62 * T.a, chin - 0.03 * HH], [tcx + 0.62 * T.a, chin - 0.03 * HH], [tcx + 2 * u * facing, chin + 0.3 * HH]], o.scarf, 1.8 * u);
+      p.ell(tcx + 2 * u * facing, chin + 0.03 * HH, 7 * u, 5.5 * u, mul(o.scarf, SH_CLOTH), 1.6 * u);
+    }
   }
   // in front of the body: hands holding props
   for (const a of arms) if (a.front) {

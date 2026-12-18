@@ -49,6 +49,20 @@ Every short made with this skill is an episode of the channel "Ink and Explore".
 
 **4. Where it is enforced.** The script and build prompts use this section (`agent.mjs`). `video-studio/tools/stitch.mjs` applies the timing, tail, music level and caption margins in code for every `cartoon3d` project. The summary is in the repo's `CLAUDE.md`.
 
+**5. Painted worlds (measurable set rules).** Every place is a complete painted 3D set, never an empty background or plain boxes. Start from `demos/cartoon3d/src/videos/painted_room/` (copy it to `src/videos/<name>/`) and the helpers in `demos/cartoon3d/src/painted/`.
+- **Numbers in `layout.ts`:** marks, prop footprints, lamp positions, sun direction and the camera as a pure function of the frame. The set and the checker read the same numbers.
+- **Materials and ink:** painted materials only (`paintedWood`, `plaster`, `tileFloor`, `paintedStone`, `flatPaint`, the CC0 `rough_linen` weave). Ink outlines on the whole set with `inkOutline` (about 1.2-3.2 px). No photo dirt, no sepia cast and no purple or dirty-pink cast on walls and skies.
+- **Light:** use one preset per place, with Neutral tone mapping. It has a warm strong key with a crisp shadow, a blue fill and an HDRI environment (`npm run fetch-assets`). Every light comes from a source you can see: a window, the sun or a `lamp()` with a visible bulb. A night scene is blue and bright, never black.
+- **Depth:** three planes in every shot. The foreground (0.3-1.6 m from the lens) is cut by the frame edge, the action sits in the middle (1.6-5 m) and the set is behind (> 5 m).
+- **The Explorer and every character stay flat 2D cards facing the camera** (`CardCharacter`).
+  - A contact shadow sits 1 cm over the floor, pushed away from the key light.
+  - The card takes the colour of the site light: key, ambient and nearby lamps.
+  - The card always breathes and blinks every 3-5 s.
+  - Never turn a character into a 3D puppet.
+- **Camera:** it moves slowly and continuously inside each place: travel the camera rather than cut without a reason. At most 10-12 cuts per Short. The camera is never still on more than 8 % of the frames, roll stays ≤ 18° and the vertical field stays ≤ 112°.
+- **Text in the world:** signs, screens and papers are built into the 3D set with `worldSign` when they fit the scene. Subtitles stay readable inside the 10 % side margins.
+- **Checker before the final render (mandatory):** run `npm run check:cartoon3d`, or `node scripts/check.mjs src/videos/<name>/checks.ts`, in `demos/cartoon3d`. Every line must say PASS. Never start the final render on a FAIL.
+
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
    - Write the facts with their source at the top of `SCRIPT.md`.

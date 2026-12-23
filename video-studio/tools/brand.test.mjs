@@ -24,3 +24,11 @@ assert.match(other, /Style: Default,Arial,84,.*,60,60,154,1/); // every other st
 assert.match(other, /,,\{\\fad\(50,50\)\}penguin stole\n/);
 assert.match(other, /,,\{\\fad\(50,50\)\}74 boats\n/);
 console.log('brand rules: OK');
+
+// captions: a word joined by a dash is split, and a pair that would not fit on one line is not made
+{
+  const w = [{ w: 'a', s: 0, e: 0.1 }, { w: 'misunderstanding—until', s: 0.1, e: 1.2 }, { w: 'Exhibit', s: 1.2, e: 1.5 }];
+  const lines = (brand) => buildAss(w, 1080, 1920, 108, brand).split('\n').filter((l) => l.startsWith('Dialogue')).map((l) => l.split(',,').pop().replace(/\{[^}]*\}/g, ''));
+  assert.deepEqual(lines(true), ['A', 'MISUNDERSTANDING', 'UNTIL EXHIBIT']);
+  assert.deepEqual(lines(false), ['a misunderstanding—until', 'exhibit']);
+}

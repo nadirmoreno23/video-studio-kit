@@ -22,6 +22,14 @@ const ts = (s) => {
   return `${h}:${String(m).padStart(2, '0')}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;
 };
 
+// "misunderstanding—until" is one word to the voice engine but far too wide for one caption: split it at the dash
+const splitDash = (words) => words.flatMap((x) => {
+  const parts = x.w.split(/(?<=\w—)(?=\w)/);
+  if (parts.length < 2) return [x];
+  let t = x.s; const per = (x.e - x.s) / x.w.length;
+  return parts.map((w, i) => { const s = t; t += w.length * per; return { ...x, w: w.replace(/—$/, ''), s, e: t, last: x.last && i === parts.length - 1 }; });
+});
+
 // words: [{ w, s, e }] already on the video's timeline. W/H: frame size. Groups of up to two words, split at
 // pauses (> 0.5 s) and at sentence ends.
 export function buildAss(words, W, H, marginX = 60, brand = false) {
@@ -33,16 +41,18 @@ export function buildAss(words, W, H, marginX = 60, brand = false) {
     `Style: Default,${brand ? 'Arial Black' : 'Arial'},${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,${outline},2,2,${marginX},${marginX},${mv},1`,
     '', '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
   ];
+  if (brand) words = splitDash(words);
+  const oneLine = (a, b) => !brand || a.w.length + b.w.length + 1 <= 16; // 16 capitals fill the width; more would wrap over the picture
   const groups = [];
   let cur = [];
   words.forEach((x, i) => {
     const next = words[i + 1];
     cur.push(x);
     const endsSentence = x.last || /[.?!]$/.test(x.w), pause = next && next.s - x.e > 0.5;
-    if (cur.length === 2 || endsSentence || pause || !next) { groups.push(cur); cur = []; }
+    if (cur.length === 2 || endsSentence || pause || !next || (cur.length === 1 && !oneLine(x, next))) { groups.push(cur); cur = []; }
   });
-  const events = groups.map((g) => {
-    const s = g[0].s, e = Math.max(g[g.length - 1].e, s + 0.25);
+  const events = groups.map((g, i) => {
+    const s = g[0].s, held = Math.max(g[g.length - 1].e, s + 0.25), e = brand && groups[i + 1] ? Math.min(held, groups[i + 1][0].s) : held; // two at once would stack
     const plain = g.map((x) => x.w.replace(/[{}]/g, ''));
     const text = brand
       ? plain.map((w) => (/\d/.test(w) || w.replace(/\W/g, '').length >= 6 ? `{\\c&H2ED5FF&}${w.toUpperCase()}{\\c&HFFFFFF&}` : w.toUpperCase())).join(' ')

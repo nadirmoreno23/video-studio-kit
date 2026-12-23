@@ -153,7 +153,7 @@ if (captions) {
   fs.writeFileSync(path.join(work, 'captions.ass'), buildAss(lines.flatMap((l) => l.words), W, H, BRAND ? Math.round(W * 0.1) : 60, BRAND));
   filters.push('[0:v]ass=captions.ass[vout]');
 }
-if (mixIn.length) filters.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5:LRA=11[a]`);
+if (mixIn.length) filters.push(`${mixIn.join('')}amix=inputs=${mixIn.length}:normalize=0:duration=longest,loudnorm=I=-14:TP=-1.5:LRA=11${BRAND ? ',alimiter=limit=0.7:level=0:attack=1' : ''}[a]`);
 const final = path.join(dir, 'final.mp4');
 if (filters.length) {
   const args = [...inputs, '-filter_complex', filters.join(';'), '-map', captions ? '[vout]' : '0:v'];

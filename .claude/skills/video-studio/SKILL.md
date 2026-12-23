@@ -42,7 +42,7 @@ When all scenes are done: `node "$VS/tools/stitch.mjs" <slug> [--music lofi|ambi
 - **kinetic**: `demos/kinetic`; cue names in `reel/cues.js` must match `music/score.mjs`; 16:9.
 - **what-if**: `demos/whatif/src/episodes/<slug>`; register in `episodes/index.ts`; Remotion render.
 - **hyperframes**: `demos/hyperframes-fire` as template; always `export HYPERFRAMES_NO_TELEMETRY=1 DO_NOT_TRACK=1`; `npx hyperframes@0.9.33 check`, `snapshot --at`, `render --output`.
-- **remotion / cartoon3d / motion-studio**: set `TEMP`/`TMP` to `BUILD/tmp-remotion` and `--gl=angle`. cartoon-3d only renders with `--props='{"post":{"off":true}}'` here. motion-studio needs `TVHEAD_STUDIO=BUILD/studio`; its styles cue animations on spoken words (`W(scene, line, word)`), so the script must contain those words.
+- **remotion / cartoon3d / motion-studio**: set `TEMP`/`TMP` to `BUILD/tmp-remotion` and `--gl=angle`. cartoon-3d only renders with `--props='{"post":{"off":true}}'` here, and always with `--concurrency=1`. motion-studio needs `TVHEAD_STUDIO=BUILD/studio`; its styles cue animations on spoken words (`W(scene, line, word)`), so the script must contain those words.
 - **Blender clay** (`demos/claymation/scenes`): use `plocal()` for parenting, even video sizes (406 not 405), 720×406 / 28 samples ≈ 30 s per frame.
 - **lemo-opuscar**: `LEMO_OPUSCAR_HOME=BUILD/repos/lemomo-ai_lemo-opuscar`, follow its `AGENTS.md`; budget 30–60 min.
 - Python with this user's path: espeak/Kokoro need ASCII paths (handled in `studio/tts/speak.py`).

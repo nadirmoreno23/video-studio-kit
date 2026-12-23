@@ -1,6 +1,6 @@
 ---
 name: cartoon-3d-short
-description: Make a ~55-70 s vertical cartoon story short in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
+description: Make a 35-45 s vertical cartoon story short in the "2D characters in a colourful 3D world" style (flat bean-head cartoon cards with ink outlines, painted 3D town/world with black ink lines, saturated sky, depth-of-field backgrounds, gliding cameras, voice narration, synthesized SFX + march-style music), rendered with three.js inside Remotion. Proven on "The Bridge That Fell for a Song" (2026-10-31). Use when the user asks for another video "like the bridge video", "like the soldiers/bridge short", "in that cartoon 3D style", a history/science story short with cartoon characters in 3D, or says "use the cartoon short skill".
 ---
 
 # Cartoon 3D story short (three.js + Remotion)
@@ -29,6 +29,11 @@ User rules that apply:
 ## Ink and Explore Brand Spec
 Every short made with this skill is an episode of the channel "Ink and Explore". These rules win over anything older in this file. The Video Studio (`video-studio/agent.mjs`) injects this whole section into the script and build prompts whenever the style is `cartoon3d`. Keep the heading text unchanged: the studio finds the section by it.
 
+**0. Frame 0 (what stops the scroll).**
+- The Explorer (or his face) fills 45-60 % of the frame height, and the problem is already visible.
+- The title is at full opacity from frame 0. No fade-in on any title in scene 1.
+- Nothing stands between the lens and his body.
+
 **1. Protagonist: The Explorer (default in every script).**
 - Use The Explorer unless the prompt explicitly asks for a different historical figure as the main character. Even then, The Explorer can still appear as a witness or guide.
 - Bean head with a thick black outline, expressive eyes and stick limbs (same build as `toon.ts`).
@@ -43,30 +48,34 @@ Every short made with this skill is an episode of the channel "Ink and Explore".
 
 **3. Script, audio and ending (locked).**
 - The voice-over never reads stage directions ("Our guy stands…", "Cut to…", "We see…"). Narration is only what the narrator says out loud.
-- Voice lines play strictly one after another, measured with `ffprobe`: a 0.15 s pause between clips and zero overlap of voice or captions. Add a 0.8 s tail after the last line so the last sentence is never cut; the picture holds its last frame if needed.
-- A continuous music bed at -18 dB plays from 0:00 to the very last frame, mixed with the SFX.
+- Voice lines play strictly one after another, measured with `ffprobe`: the first one starts at 0.00 s, with at least 0.04 s between clips and zero overlap of voice or captions.
+- The opponent has a second voice. In `narration`, the tag `[opponent]` switches to it and `[narrator]` switches back. The tags are never read aloud. The two voice ids live in `video-studio/tools/brand.mjs`.
+- A continuous music bed at -18 dB plays from 0:00 to the very last frame, mixed with the SFX. It drops out for 0.4-0.5 s only in the silence before the payoff, when there is one.
 - House ending: The Explorer survives the chaos of the episode and delivers a dry, ironic one-liner in the last 4–5 seconds.
+- The video ends 0.1 s after the last word, and the last shot holds the composition of the first shot, so it loops into frame 0. The last sentence is always complete: never end on a cut-off line such as "...because...".
 
-**4. Where it is enforced.** The script and build prompts use this section (`agent.mjs`). `video-studio/tools/stitch.mjs` applies the timing, tail, music level and caption margins in code for every `cartoon3d` project. The summary is in the repo's `CLAUDE.md`.
+**4. Where it is enforced.** The script and build prompts use this section (`agent.mjs`). `video-studio/tools/stitch.mjs` applies the voice speed, timing, ending, music and captions in code for every `cartoon3d` project. The summary is in the repo's `CLAUDE.md`.
+- **Voice first:** before building, run `node video-studio/tools/stitch.mjs <slug> --voice-only`. It makes the voice files and prints when each line starts and ends. Fit the scene times to it, render the clips, then stitch with `--reuse`. Never generate, speed up or re-encode voice files yourself: the stitcher already plays them 12 % faster.
+- **Render with one tab:** `--concurrency=1`, the default in `remotion.config.ts`. Never pass a higher number: every tab draws its first frames dark. The stitcher drops the first 2 frames of each clip.
 
 **5. Painted worlds (measurable set rules).** Every place is a complete painted 3D set, never an empty background or plain boxes. Start from `demos/cartoon3d/src/videos/painted_room/` (copy it to `src/videos/<name>/`) and the helpers in `demos/cartoon3d/src/painted/`.
 - **Numbers in `layout.ts`:** marks, prop footprints, lamp positions, sun direction and the camera as a pure function of the frame. The set and the checker read the same numbers.
 - **Materials and ink:** painted materials only (`paintedWood`, `plaster`, `tileFloor`, `paintedStone`, `flatPaint`, the CC0 `rough_linen` weave). Ink outlines on the whole set with `inkOutline` (about 1.2-3.2 px). No photo dirt, no sepia cast and no purple or dirty-pink cast on walls and skies.
 - **Light:** use one preset per place, with Neutral tone mapping. It has a warm strong key with a crisp shadow, a blue fill and an HDRI environment (`npm run fetch-assets`). Every light comes from a source you can see: a window, the sun or a `lamp()` with a visible bulb. A night scene is blue and bright, never black.
-- **Depth:** three planes in every shot. The foreground (0.3-1.6 m from the lens) is cut by the frame edge, the action sits in the middle (1.6-5 m) and the set is behind (> 5 m).
+- **Depth:** every shot shows the action (a character, or a prop 1.6-5 m from the lens) and the set behind it (> 5 m). Foreground props (closer than 1.6 m) appear only in wide shots, in at most 1 of every 4 shots. They cover less than 10 % of the frame and never a character.
 - **The Explorer and every character stay flat 2D cards facing the camera** (`CardCharacter`).
   - A contact shadow sits 1 cm over the floor, pushed away from the key light.
   - The card takes the colour of the site light: key, ambient and nearby lamps.
   - The card always breathes and blinks every 3-5 s.
   - Never turn a character into a 3D puppet.
-- **Camera:** it moves slowly and continuously inside each place: travel the camera rather than cut without a reason. At most 10-12 cuts per Short. The camera is never still on more than 8 % of the frames, roll stays ≤ 18° and the vertical field stays ≤ 112°.
+- **Camera:** hold the shot, then move in ease-out bursts of 8-10 frames on the action (`burst` in `layout.ts`). 15-22 cuts per 40 s, and at most 3 wide shots per Short (The Explorer under 30 % of the frame height). Roll stays ≤ 18° and the vertical field stays ≤ 112°.
 - **Text in the world:** signs, screens and papers are built into the 3D set with `worldSign` when they fit the scene. Subtitles stay readable inside the 10 % side margins.
 - **Checker before the final render (mandatory):** run `npm run check:cartoon3d`, or `node scripts/check.mjs src/videos/<name>/checks.ts`, in `demos/cartoon3d`. Every line must say PASS. Never start the final render on a FAIL.
 
 ## Pipeline
 1. **Topic and facts.** Pick one surprising true story with a physical cause and effect (it should be visual), plus a simple everyday analogy that explains it.
    - Write the facts with their source at the top of `SCRIPT.md`.
-2. **Script** (~3.7 words/s, 55-70 s). Beat formula from the bridge short:
+2. **Script** (length and pace: Brand Spec and `agent.mjs`). Beat formula from the bridge short:
    - **Hook:** the absurd fact in one line ("Seventy-four soldiers knocked down an iron bridge just by walking across it.").
    - **Setting:** year, place, pride.
    - **Action:** escalation over three or four beats, each a little bigger.
@@ -110,7 +119,7 @@ Every short made with this skill is an episode of the channel "Ink and Explore".
    - Make side-by-sides against reference frames with `python scripts/sbs_sheet.py out.jpg --ours ... --ref ...`.
    - Send them to a Sonnet verifier: 1-3 images, a ≤200-word verdict.
 10. **Final render.**
-    - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333`
+    - `npx remotion render src/index.ts <Comp> out/<name>/video.mp4 --codec h264 --crf 16 --scale 1.3333 --concurrency=1`
     - Mux with `-map 0:v:0 -map 1:a:0` (Remotion writes a silent audio track).
     - QA: `python scripts/short_qa.py final.mp4 out/<name>/qa shots.json` checks every frame for black, white, frozen and pop frames, plus loudness and sheets.
     - Fix anything it finds, then run a deep Sonnet audit.

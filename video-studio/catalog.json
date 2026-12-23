@@ -694,7 +694,7 @@
           "example": "examples/cartoon-3d-short--fire.mp4"
         }
       ],
-      "build": "demos/cartoon3d/src/videos/bridge_world; render with --gl=angle --props='{\"post\":{\"off\":true}}'."
+      "build": "demos/cartoon3d/src/videos/bridge_world; render with --gl=angle --concurrency=1 --props='{\"post\":{\"off\":true}}'."
     },
     {
       "id": "blender3d",

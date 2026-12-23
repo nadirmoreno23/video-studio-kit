@@ -76,6 +76,11 @@ export function brandSpec() {
   return m[0].trim();
 }
 const isBrand = (style) => String(style || '').startsWith('cartoon3d');
+// Ink and Explore scripts: the hook, the conflict and the pace (every other style keeps the general rules in writeScript)
+const BRAND_SCENES = `- scenes: one picture each, contiguous from 0, total 35-45 s. Scene 1 lasts at most 1.2 s, scene 2 at most 1.8 s, every other scene 1.5-3 s.
+- HOOK (scene 1, from frame 0): the disaster is ALREADY happening to The Explorer. Never a calm place, a smile, a date, "What if" or "Normal day". The first sentence has fewer than 12 words and names the victim and the damage; it may run on into scene 2.
+- STORY: The Explorer wants one concrete thing. An opponent with a name wants the opposite and says at least one line of dialogue. Every scene happens BECAUSE of the one before it: if two scenes could swap places, it is a list, so rewrite them.`;
+const BRAND_NARRATION = `- narration: what the voices say in that scene, 3.0-3.6 words per second of the scene. At most one silence in the whole video: 0.5 s, right before the payoff. The opponent has a second voice: put the tag [opponent] before their words and [narrator] when the narrator comes back, e.g. He grabs the oar. [opponent] Rent first, sailor! Tags are never read aloud, and only spoken words follow them.`;
 
 const leanFlags = () => ['--no-session-persistence', '--strict-mcp-config', '--mcp-config', emptyMcp(), '--setting-sources', '', '--disable-slash-commands'];
 
@@ -88,20 +93,21 @@ export async function writeScript(prompt, format = '9:16', style = null) {
   const base = (prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'video');
   let slug = base, k = 2; while (fs.existsSync(pfile(slug))) slug = `${base}-${k++}`;
   save({ slug, title: prompt.slice(0, 60), idea: prompt, style, styleName, format, voice: { engine: 'kokoro', voice: 'none', on: false }, music: 'lofi', status: 'writing-script', scenes: [], notes: [], log: [{ at: now(), text: `Claude is writing the script in ${styleName}…` }], final: null, createdAt: now() });
+  const brand = isBrand(style);
   const system = 'You are a short-form video director. You turn an idea into a script told scene by scene, second by second, and pick the best available animation tool for each scene. Return only the JSON requested.';
   const input = `The user's idea:\n"""${prompt}"""\n\nFormat: ${format}.\n\nThe user chose ONE style for the whole video: ${styleName}, tool id "${style}". About it: ${tool.what}\nEvery scene uses this style and only this style. Design every scene for what this style does well.\n\nWrite the video:
-- title (short), slug (lowercase-with-hyphens), music (lofi/ambient/upbeat/epic/none).
-- scenes: one picture each, 2-6 s, contiguous from 0, total 20-45 s unless the idea asks for another length.
+- title (short), slug (lowercase-with-hyphens), music (lofi/ambient/upbeat/epic${brand ? '' : '/none'}).
+${brand ? BRAND_SCENES : '- scenes: one picture each, 2-6 s, contiguous from 0, total 20-45 s unless the idea asks for another length.'}
 - visual: exactly what we see (subject, action, framing), concrete enough to animate.
-- narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).
+${brand ? BRAND_NARRATION : '- narration: what the voice says in that scene, at most 2.4 words per second of the scene ("" for a silent beat).'}
 - onscreen: text burned into the picture ("" if none). sound: the sound moment.
-- tool: always "${style}".${isBrand(style) ? `\n\nThis style is the channel "Ink and Explore". Follow this brand spec exactly (protagonist, titles/badges, narration rules, ending):\n${brandSpec()}` : ''}`;
+- tool: always "${style}".${brand ? `\n\nThis style is the channel "Ink and Explore". Follow this brand spec exactly (protagonist, titles/badges, narration rules, ending):\n${brandSpec()}` : ''}`;
   const args = ['-p', '--model', SCRIPT_MODEL, '--output-format', 'json', '--tools', '', '--system-prompt', system, '--json-schema', JSON.stringify(SCENE_SCHEMA), ...leanFlags()];
   (async () => {
     try {
       const r = await claude(args, input, { cwd: ROOT });
       const d = r.structured_output || JSON.parse(r.result);
-      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = d.music || 'lofi'; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
+      update(slug, (p) => { p.title = d.title; p.format = d.format || format; p.music = !d.music || (brand && d.music === 'none') ? 'lofi' : d.music; p.scenes = d.scenes.map((s, i) => ({ ...s, tool: style, n: i + 1, notes: '' })); p.status = 'script-ready'; p.log.push({ at: now(), text: `Script ready: ${d.scenes.length} scenes. Edit anything, then validate to generate the video.` }); });
     } catch (e) { update(slug, (p) => { p.status = 'error'; p.log.push({ at: now(), text: 'Script failed: ' + e.message }); }); }
   })();
   return slug;

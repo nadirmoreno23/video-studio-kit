@@ -3,7 +3,7 @@
 //   floor:  plankFloor(8, 8, { base: "#b9824c" })  ·  tileFloor(8, 8, { a: "#d8cbb2", b: "#b9a98c", tile: 0.4 })  (street: tile ≈ 0.25, grey stone)
 //   walls:  plaster({ base: "#e8d6b8", wainscot: "#7a4a2e" })  → material for Builder boxes (box projection, metres)
 //   lamp:   const L = lamp(root, { at: [1, 0.78, -0.3], color: "#ffcf8a" })  → a VISIBLE bulb + shade + point light; pass L.site to the cards
-//   depth:  see depth.ts (DEPTH bands that checks.ts measures: foreground, middle and background all dressed).
+//   depth:  see depth.ts (DEPTH bands that checks.ts measures: action and background in every shot, foreground only in wide shots).
 import * as THREE from "three";
 import { Builder } from "./builder";
 import { paintedWood, flatPaint } from "./painted_wood";

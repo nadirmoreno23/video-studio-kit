@@ -11,3 +11,5 @@ Config.setRspack(true);
 Config.setVideoImageFormat("jpeg");
 Config.setOverwriteOutput(true);
 Config.setDefaultPremountInSeconds(2);
+// every render tab draws its first frames dark: with one tab only the first clip frames are, and stitch.mjs drops them
+Config.setConcurrency(1);

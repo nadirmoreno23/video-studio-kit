@@ -19,19 +19,22 @@ export const CARD_R = 0.3, CARD_H = 1.85;
 /** footprints of the props (axis-aligned boxes: centre x/z, half sizes, height). layer = depth band it dresses */
 export type Prop = { name: string; c: [number, number]; half: [number, number]; h: number; layer: "fg" | "mid" | "bg" };
 export const PROPS: Prop[] = [
-  { name: "armchair (foreground, cut by the frame)", c: [-0.35, 2.95], half: [0.42, 0.4], h: 0.95, layer: "fg" },
-  { name: "plant pot (foreground right)", c: [0.95, 3.15], half: [0.2, 0.2], h: 0.9, layer: "fg" },
   { name: "side table + lamp", c: [0.95, -0.25], half: [0.28, 0.28], h: 0.7, layer: "mid" },
   { name: "trunk", c: [-1.25, -0.55], half: [0.45, 0.28], h: 0.5, layer: "mid" },
+  { name: "plant pot", c: [0.45, -2.1], half: [0.2, 0.2], h: 0.9, layer: "bg" },
   { name: "bookshelf", c: [1.6, -2.4], half: [0.75, 0.18], h: 2.2, layer: "bg" },
   { name: "floor lamp", c: [2.55, -2.2], half: [0.15, 0.15], h: 1.6, layer: "bg" },
 ];
 export const TABLE_LAMP: V3 = [0.95, 0.88, -0.25];
 export const FLOOR_LAMP: V3 = [2.55, 1.62, -2.2];
 
-/** camera = pure function of the frame: one continuous shot, already moving on f0, slow push in and a small lateral drift.
- *  Chest height (0.6-0.75 × character), field 74-80° (tight to base). */
+/** first frame of every shot after the first one (none here: a single shot). checks.ts reads the shots from it */
+export const CUTS: number[] = [];
+/** 0 → 1 in n frames from frame `at`, fast first and soft at the end: the camera holds, then moves with the action */
+export const burst = (F: number, at: number, n = 9) => 1 - (1 - Math.min(1, Math.max(0, (F - at) / n))) ** 3;
+/** camera = pure function of the frame. Frame 0: The Explorer fills 45-60 % of the height with nothing in front of him.
+ *  The shot holds and moves in two bursts: a push in (f45) and a side step (f100). */
 export const roomCam = (F: number): { pos: V3; target: V3; fov: number; roll: number } => {
-  const u = F / FRAMES, s = 0.85 * u + 0.15 * Math.sin(u * Math.PI * 0.5);
-  return { pos: [0.55 - 0.3 * s, 1.2 - 0.04 * s, 4.3 - 0.7 * s], target: [-0.2 + 0.05 * s, 1.05, 0], fov: 78 - 3 * s, roll: -1.5 + 1.0 * s };
+  const push = burst(F, 45), side = burst(F, 100);
+  return { pos: [0.35 - 0.3 * side, 1.2, 3.2 - 0.3 * push], target: [-0.1, 1.0, 0], fov: 60, roll: -1.5 + push };
 };

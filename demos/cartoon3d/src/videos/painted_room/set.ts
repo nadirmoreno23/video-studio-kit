@@ -1,6 +1,6 @@
 // PAINTED ROOM · the set: an explorer's warm study. Built once from layout.ts numbers with the painted kit
-// (Builder + paintedWood + plaster + tileFloor + lamps + ink outlines). Three depth bands: armchair and plant in front,
-// the Explorer with a side table, lamp and trunk in the middle, window, bookshelf, map and floor lamp behind.
+// (Builder + paintedWood + plaster + tileFloor + lamps + ink outlines). The foreground is empty:
+// the Explorer with a side table, lamp and trunk in the middle, window, plant, bookshelf, map and floor lamp behind.
 import * as THREE from "three";
 import { Builder } from "../../painted/builder";
 import { paintedWood, paintedMetal, flatPaint } from "../../painted/painted_wood";
@@ -60,18 +60,12 @@ export const buildRoom = (scene: THREE.Scene) => {
   B.ball(0.14, flatPaint("#3c8f6a", 0.6), tr.c[0] + 0.15, tr.h + 0.14, tr.c[1]); // a globe on the trunk
   B.cyl(0.015, 0.1, brass, tr.c[0] + 0.15, tr.h + 0.02, tr.c[1]);
 
-  // ---- foreground: armchair (cut by the frame) and a plant ----
-  const ac = P("armchair"), velvet = new THREE.MeshStandardMaterial({ color: "#3aa07e", normalMap: linen.nor, roughness: 1 });
-  B.box(ac.half[0] * 2, 0.42, ac.half[1] * 2, velvet, ac.c[0], 0.3, ac.c[1], 0.08);
-  B.box(ac.half[0] * 2, 0.6, 0.16, velvet, ac.c[0], 0.65, ac.c[1] + ac.half[1] - 0.08, 0.07);
-  for (const s of [-1, 1]) B.box(0.14, 0.3, ac.half[1] * 2, velvet, ac.c[0] + s * (ac.half[0] - 0.07), 0.58, ac.c[1], 0.06);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) B.cyl(0.03, 0.1, oak, ac.c[0] + sx * (ac.half[0] - 0.06), 0.05, ac.c[1] + sz * (ac.half[1] - 0.06), [0, 0, 0], 8, 0.02);
+  // ---- background: plant, bookshelf, floor lamp, a framed map ----
   const pl = P("plant pot"), terracotta = flatPaint("#c8673e", 0.8), leaf = flatPaint("#3f8f43", 0.7), leafB = flatPaint("#5fae4b", 0.7);
   B.cyl(pl.half[0], 0.36, terracotta, pl.c[0], 0.18, pl.c[1], [0, 0, 0], 18, pl.half[0] * 1.2);
   for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.16 + 0.05 * (i % 3);
     B.ball(0.1, i % 2 ? leaf : leafB, pl.c[0] + r * Math.cos(a), 0.45 + 0.05 * i, pl.c[1] + r * Math.sin(a), [1.6, 0.35, 0.8]); }
 
-  // ---- background: bookshelf, floor lamp, a framed map ----
   const bs = P("bookshelf");
   B.box(bs.half[0] * 2, bs.h, 0.05, oak, bs.c[0], bs.h / 2, bs.c[1] - bs.half[1] + 0.025, 0);
   for (const s of [-1, 1]) B.box(0.05, bs.h, bs.half[1] * 2, oak, bs.c[0] + s * (bs.half[0] - 0.025), bs.h / 2, bs.c[1], 0.01);

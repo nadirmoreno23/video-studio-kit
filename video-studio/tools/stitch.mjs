@@ -61,7 +61,7 @@ if (P.voice?.engine === 'elevenlabs' && !useEL) console.warn('ElevenLabs chosen 
 const kokoroVoice = P.voice?.engine === 'elevenlabs' ? 'am_michael' : (P.voice?.voice || 'am_michael'); // an ElevenLabs id means nothing to Kokoro
 const picked = P.voice?.voice || DEFAULT_VOICE;
 const voiceName = useEL ? ((BRAND && picked === DEFAULT_VOICE && VOICES.narrator) || picked) : kokoroVoice;
-const opponentVoice = useEL ? VOICES.opponent || voiceName : voiceName === 'bm_george' ? 'am_onyx' : 'bm_george';
+const opponentVoice = useEL ? P.voice?.opponent || VOICES.opponent || voiceName : voiceName === 'bm_george' ? 'am_onyx' : 'bm_george';
 // voice-over is opt-in: only when the user picked a voice in the studio (voice.on === true)
 const useVoice = !process.argv.includes('--no-voice') && P.voice?.on === true && voiceName !== 'none';
 const useCaptions = true; // captions are fixed on for every video

@@ -21,6 +21,9 @@ This kit bundles or downloads the projects below. Each keeps its own licence: th
 | [remotion-dev/skills](https://github.com/remotion-dev/skills) @ `1af7e69a` | no licence file in the repo; included as published, refreshed by setup | skills remotion-* |
 | [showheyohtaki/motion-prompt](https://github.com/showheyohtaki/motion-prompt) @ `7819d387` | MIT | skill motion-prompt (cloned by setup) |
 | [tuzhechen2005/opus-video-skills](https://github.com/tuzhechen2005/opus-video-skills) @ `59744a69` | MIT | skills kinetic-reel, painted-animation, `demos/kinetic`, `demos/painted` |
+| [StarKnightt/world-taste](https://github.com/StarKnightt/world-taste) @ `1b2dd55e` | MIT | skill world-taste (art direction and light for outdoor 3D worlds) |
+| [gokayfem/shader-skills](https://github.com/gokayfem/shader-skills) @ `6b5b79a6` | MIT | skill shader-art-coding (GLSL library) |
+| [xikhar/papercraft](https://github.com/xikhar/papercraft) @ `d47993eb` | MIT | skill papercraft (pop-up paper style) |
 | [zhuyansen/awesome-claude-video-skills](https://github.com/zhuyansen/awesome-claude-video-skills) @ `84d86811` | CC0-1.0 | reference list |
 
 Other assets:
